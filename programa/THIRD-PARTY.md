@@ -1,0 +1,11 @@
+# Whose work this is
+
+`LICENSE.md` covers this project's own code. These parts keep their own licences.
+
+| Part | By | Licence |
+|---|---|---|
+| the whole app this one is made from | [Fuel for the Sensus](https://github.com/nis057489/SensusFuel) by nis057489; changed here into a car book: another service, other screens, own ID, names and icon | PolyForm Noncommercial 1.0.0, `LICENSE.md` |
+| most of the project | [Weather for Sensus](https://github.com/aaayd/SensusWeather) by aaayd | PolyForm Noncommercial 1.0.0, as this project |
+| `qml/icons/arrow_back.png`, `backspace.png`, `settings.png` | Google's [Material Icons](https://github.com/google/material-design-icons); the others are drawn by `tools/make-icons.py` | Apache 2.0, `licenses/material-icons.txt` |
+| `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU) (X119) | MIT, `licenses/openihu.txt` |
+| start-up, HMI, network and toolchain code in `view/`, `core/` and `ihu/` | [Homebrew / SPAppstore](https://github.com/aaayd/SPAppstore); the HMI sequence follows sls13n's [sensus-sdk](https://github.com/sls13n/sensus-sdk) | PolyForm Noncommercial 1.0.0, as this project |
