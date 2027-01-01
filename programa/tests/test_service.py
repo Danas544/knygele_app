@@ -139,6 +139,6 @@ q.post("done", k="wash", day=day(2025, 12, 31), ct=700); q.post("done", k="wash"
 q.kill(); f = os.path.join(q.data, "book.json"); d = json.load(open(f, encoding="utf-8")); d["odo"] = [{"d": T - 500 + n, "km": 1000 + n} for n in range(400)]; d["log"] = [{"id": n + 1, "k": "wash", "d": T, "km": 0, "ct": 1, "due": 0, "e": 0, "r": 0} for n in range(3999)]; json.dump(d, open(f, "w")); q.start()
 check("a full book says so", q.state(T)["records"] == 3999 and not q.post("done", k="wash", day=T, ct=1)["ok"] and q.state(T)["records"] == 3999, q.state(T)["records"])
 check("the 401st reading takes the place of the oldest", q.post("km", km=5000, day=T)["ok"]); d = json.load(open(f, encoding="utf-8")); check("and there are 400", len(d["odo"]) == 400 and d["odo"][0]["km"] == 1001 and d["odo"][-1]["km"] == 5000 and d["next"] == 4000, (len(d["odo"]), d["odo"][0], d["next"]))
-check("another version takes over", not q.post("quit", **{"for": "0.1.0"})["ok"] and q.post("quit", **{"for": "9.9.9"})["ok"] and q.proc.wait(5) == 0); q.start(); check("and finds the book", q.state(T)["records"] == 3999)
+check("another version takes over", not q.post("quit", **{"for": q.state(T)["version"]})["ok"] and q.post("quit", **{"for": "9.9.9"})["ok"] and q.proc.wait(5) == 0); q.start(); check("and finds the book", q.state(T)["records"] == 3999)
 for one in (u, w, v, x, y, z, q): one.end()
 finish()

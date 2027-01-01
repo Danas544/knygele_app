@@ -15,6 +15,7 @@ Item {
             spacing: 16
             Btn { objectName: "start"; kind: "fill"; label: "Įrašyti"; width: 260; onClicked: { if (app.tile) app.fullScreenAsked(); if (s.one) app.pad = { title: "Automobilio rida", sub: "Įrašyk visus skaitmenis", mode: "number", unit: "km", value: 0, done: function (v) { app.readKm(v) } }; else app.askVolvo() } }
             Btn { objectName: "skip"; visible: !s.one; label: "Nežinau"; width: 200; onClicked: { app.skipped = true; app.send("item?k=car&key=asked&value=1") } }
+            Btn { objectName: "fromcloud"; visible: s.one; label: "Turiu kopiją internete"; onClicked: app.open("Cloud") }
         }
     }
 }

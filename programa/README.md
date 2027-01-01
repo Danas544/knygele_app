@@ -1,6 +1,6 @@
 # Knygelė: automobilio knygelė Volvo Sensus ekrane
 
-Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.2), su Volvo nesusijusi. Interneto nenaudoja, automobilio signalų neskaito ir nesiunčia.
+Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.2), su Volvo nesusijusi. Internetą naudoja tik įrašų kopijai ir tik įdėjus savo raktą, automobilio signalų neskaito ir nesiunčia.
 
 **Automobilyje dar nebandyta.** Bandyta kompiuteryje ir ARM emuliatoriuje.
 
@@ -13,7 +13,7 @@ Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada kei
 - Kitiems darbams intervalo programa nespėja: jį nurodo savininkas pagal serviso knygelę.
 - Ji nieko neprimena, kol neatidaryta.
 
-Įrašai laikomi tik automobilyje: `data/book.json`, šalia – ankstesnė kopija `book.json.bak`. Pašalinus programą, jie gali dingti.
+Įrašai laikomi automobilyje: `data/book.json`, šalia – ankstesnė kopija `book.json.bak`. Pašalinus programą, jie gali dingti, todėl yra kopija savininko privačioje GitHub saugykloje (`core/cloud.c`): raktas ateina iš USB, laikomas `data/cloud.json`, į žurnalą nerašomas. Svetima ar nežinoma knygelė saugykloje be klausimo neperrašoma.
 
 ## Kompiuteryje
 
@@ -23,8 +23,11 @@ python build.py host                 paslauga kompiuteriui
 python tools/preview.py              langas; --fresh pradeda nuo tuščios knygelės
 python tests/test_service.py         skaičiavimai
 python tests/test_screens.py         ekranai, valdomi palietimais
+python tests/test_cloud.py           kopija internete su netikru GitHub
+python tests/test_cloud_screens.py   jos ekranai
+python tests/test_cloud_lost.py      kopija, kai kas nors sugenda
 python build.py package              failai automobiliui: build/pkg
-python tests/emulate.py              ta pati ARM programa emuliatoriuje (CPU=A15 – IHU 3.2)
+python tests/emulate.py              ta pati ARM programa emuliatoriuje (CPU=A15 – IHU 3.2); old, copy, github – kiti bandymai
 ```
 
 ## Sandara

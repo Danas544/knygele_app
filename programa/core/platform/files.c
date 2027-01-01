@@ -90,7 +90,7 @@ int pl_list(const char *dir, pl_list_fn fn, void *ctx)
   wchar_t w[MAX_PATH * 2];
   WIN32_FIND_DATAW fd;
   HANDLE h;
-  st_fmt(pat, sizeof pat, "%s\\*", dir);
+  st_fmt(pat, sizeof pat, dir[0] && dir[st_len(dir) - 1] == '\\' ? "%s*" : "%s\\*", dir);      /* two at the root may mean the network */
   if (!wpath(pat, w, MAX_PATH * 2)) return -1;
   h = FindFirstFileW(w, &fd);
   if (h == INVALID_HANDLE_VALUE) return -1;

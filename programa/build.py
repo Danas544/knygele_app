@@ -21,6 +21,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SDK = os.path.join(HERE, "ihu", "openihu")
 OUT = os.path.join(HERE, "build")
 PART = os.environ.get("BOOK_PART", "31667039")               # the unit's Gracenote part; some cars have another, 32218469 for one
+BR = os.path.join(HERE, "third_party", "bearssl")
+BR_SRC = sorted(glob.glob(os.path.join(BR, "src", "**", "*.c"), recursive=True))
+BR_INC = ["-I", os.path.join(BR, "inc"), "-I", os.path.join(BR, "src")]
 CONF = os.path.join(HERE, "app.conf")
 CORE = sorted(glob.glob(os.path.join(HERE, "core", "**", "*.c"), recursive=True))
 # on Linux and macOS posix.c stands in for all the Windows files of platform/
@@ -28,7 +31,7 @@ PC = CORE if os.name == "nt" else [f for f in CORE if os.sep + "platform" + os.s
 HEADERS = glob.glob(os.path.join(HERE, "core", "**", "*.h"), recursive=True)
 INC = ["-I", os.path.join(HERE, "core")]
 WARN = ["-Wall", "-Wextra", "-Wno-missing-field-initializers"]
-VIEW = [os.path.join(HERE, "view", f) for f in ("main.cpp", "shell.cpp", "unit.cpp", "stick_logs.cpp")]
+VIEW = [os.path.join(HERE, "view", f) for f in ("main.cpp", "shell.cpp", "network.cpp", "unit.cpp", "stick_logs.cpp")]
 
 sys.path.insert(0, os.path.join(HERE, "ihu"))
 import manifest  # noqa: E402
@@ -75,9 +78,10 @@ def host():
     out = os.path.join(OUT, "host")
     cc = toolchain.zig("cc")
     cpu = "-mcpu=baseline"                                   # for any PC, not only the one it is built on
-    objs = compile_all(cc, [cpu, "-O2", "-g"] + WARN + INC + flags(), PC, os.path.join(out, "core"), "the PC", HEADERS + [CONF])
+    br = compile_all(cc, [cpu, "-O2", "-w"] + BR_INC, BR_SRC, os.path.join(out, "bearssl"), "the PC (BearSSL)")
+    objs = compile_all(cc, [cpu, "-O2", "-g"] + WARN + INC + BR_INC + flags(), PC, os.path.join(out, "core"), "the PC", HEADERS + [CONF])
     exe = os.path.join(out, "booksvc.exe")
-    toolchain.run_rsp(cc, [cpu, "-o", exe] + objs + (["-lws2_32"] if os.name == "nt" else ["-lpthread"]), out)
+    toolchain.run_rsp(cc, [cpu, "-o", exe] + objs + br + (["-lws2_32"] if os.name == "nt" else ["-lpthread"]), out)
     print("built", exe)
     return exe
 
@@ -89,9 +93,12 @@ def ihu():
     tc.imports("ws2", [os.path.join(HERE, "ihu", "ws2.spec")], prelude='#include "ihu_ws2_types.h"')
     tc.cxx_imports("qt", os.path.join(HERE, "view", "qt.imports"))
     tc.cxx_imports("qtcore", os.path.join(HERE, "view", "qtcore.imports"))
-    objs = compile_all(tc.cc, tc.cflags + INC + ["-I", os.path.join(HERE, "ihu", "libc")] + WARN + ["-DST_IHU", "-I", os.path.join(HERE, "ihu")] + flags(),
-                       CORE, os.path.join(out, "core"), "the IHU", HEADERS + [CONF])
-    vh = glob.glob(os.path.join(HERE, "view", "*.h")) + [os.path.join(HERE, "core", "link.h"), CONF]
+    br_flags = ["-DBR_USE_WIN32_RAND=0", "-DBR_USE_WIN32_TIME=0", "-DBR_USE_UNIX_TIME=0", "-DBR_USE_URANDOM=0", "-DBR_USE_GETENTROPY=0",
+                "-DBR_LE_UNALIGNED=0", "-DBR_BE_UNALIGNED=0", "-I", os.path.join(HERE, "ihu", "libc")] + BR_INC
+    objs = compile_all(tc.cc, tc.cflags + ["-w"] + br_flags, BR_SRC, os.path.join(out, "bearssl"), "the IHU (BearSSL)")
+    objs += compile_all(tc.cc, tc.cflags + INC + br_flags + WARN + ["-DST_IHU", "-I", os.path.join(HERE, "ihu")] + flags(),
+                        CORE, os.path.join(out, "core"), "the IHU", HEADERS + [CONF])
+    vh = glob.glob(os.path.join(HERE, "view", "*.h")) + [os.path.join(HERE, "core", "net", "permit.h"), os.path.join(HERE, "core", "link.h"), CONF]
     cxx = tc.cflags + tc.cxxflags + ["-Wall", "-I", os.path.join(HERE, "view")] + flags()
     objs += compile_all(tc.cxx, cxx, [os.path.join(HERE, "view", "svc_qt.cpp")], os.path.join(out, "svc"), "the IHU (service registration)", vh)
     svc = tc.link("KnygeleService.exe", objs, ["coredll", "ws2", "qtcore"])
@@ -108,6 +115,7 @@ def package():
         shutil.copy(f, pkg)
     for f in (svc, view, os.path.join(HERE, "LICENSE.md"), os.path.join(HERE, "THIRD-PARTY.md")):
         shutil.copy(f, pkg)
+    shutil.copy(os.path.join(HERE, "content", "cacert.pem"), pkg)          # Mozilla's roots, as certifi has them: renew it now and then
     shutil.copytree(os.path.join(HERE, "licenses"), os.path.join(pkg, "licenses"))
     manifest.write_manifest(manifest.read_conf(CONF), os.path.join(pkg, "ManifestFile.ini"))
     size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(pkg) for f in fs)

@@ -9,6 +9,8 @@
  *   POST /api/done?k=&day=&km=&ct=&due=&oil=0|1&sure=0|1     something was done or paid for
  *   POST /api/item?k=&key=&value=    key: on, km, mo (its interval), lkm, lday (the last time), due; k=car: year (km a year), asked
  *   POST /api/volvo?left=&today=&day=   the kilometres the car itself shows until its service; when the last one was, if known
+ *   GET  /api/cloud?look=0|1         the copy online: how it is; look: look for a key on a USB stick
+ *   POST /api/cloud?do=              on, off, now, restore, keep, forget (cloud.c)
  *   POST /api/remove?id=  /api/seen   the owner knows what became of a book that could not be read */
 #include "app.h"
 #include "platform/platform.h"
@@ -71,6 +73,7 @@ static int get(const char *path, const char *q, st_buf *b)
   if (st_eq(path, "/api/state")) book_state_json(b, (u32)number(q, "today", 0));
   else if (st_eq(path, "/api/records")) book_records_json(b, (u32)number(q, "year", 0), (u32)number(q, "today", (int)(pl_unix() / 86400)));
   else if (st_eq(path, "/api/at")) book_at_json(b, (u32)number(q, "day", 0), (u32)number(q, "today", 0));
+  else if (st_eq(path, "/api/cloud")) cloud_json(b, number(q, "look", 0) == 1);
   else if (st_eq(path, "/api/log")) log_json(b);
   else return 0;
   return 1;
@@ -88,6 +91,7 @@ static const char *post(const char *path, const char *q, int *known)
   if (st_eq(path, "/api/done")) return book_done(a, (u32)number(q, "day", 0), (u32)number(q, "km", 0), (u32)number(q, "ct", 0), (u32)number(q, "due", 0), number(q, "oil", 0) == 1, number(q, "sure", 1) == 1);
   if (st_eq(path, "/api/item")) { query(q, "key", b, sizeof b); return book_item(a, b, (u32)number(q, "value", -1)); }
   if (st_eq(path, "/api/volvo")) return book_volvo((u32)number(q, "left", -1), (u32)number(q, "today", 0), (u32)number(q, "day", 0));
+  if (st_eq(path, "/api/cloud")) { query(q, "do", b, sizeof b); return cloud_do(b); }
   if (st_eq(path, "/api/seen")) { book_seen(); return 0; }
   if (st_eq(path, "/api/remove")) return book_remove((u32)number(q, "id", 0));
   if (st_eq(path, "/api/quit")) {                      /* another version starts, after an update */

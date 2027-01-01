@@ -199,15 +199,20 @@ int pl_accept(int ls, u32 timeout_ms)
   return s == (SOCKET)~(SOCKET)0 ? -1 : (int)s;
 }
 
+#define SEND_MS 20000u
 int pl_send(int s, const void *buf, u32 n)
 {
   const char *p = buf;
-  while (n) {
+  u32 on = 1, off = 0;
+  int bad = 0;
+  ioctlsocket((SOCKET)s, (long)ST_FIONBIO, (void *)&on);      /* so that a dead connection cannot hold it for minutes */
+  while (n && !bad) {
     int r = send((SOCKET)s, p, (int)(n > 16384 ? 16384 : n), 0);
-    if (r <= 0) return -1;
-    p += r; n -= (u32)r;
+    if (r > 0) { p += r; n -= (u32)r; }
+    else bad = r == 0 || WSAGetLastError() != 10035 || wait_sock((SOCKET)s, 1, SEND_MS) != 0;
   }
-  return 0;
+  ioctlsocket((SOCKET)s, (long)ST_FIONBIO, (void *)&off);
+  return bad ? -1 : 0;
 }
 
 int pl_recv(int s, void *buf, u32 n, u32 timeout_ms)

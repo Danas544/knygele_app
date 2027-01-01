@@ -18,8 +18,10 @@ Item {
     property color late: "#ff8f73"
     property color blue: "#6bb3f7"
 
-    property string version_: "0.1.0"             // as in app.conf; the service may still be the one of before an update
+    property string version_: "0.2.0"             // as in app.conf; the service may still be the one of before an update
     property bool old_: st !== null && st.version !== version_
+    property var cloud: null                      // how the copy online is
+    property bool told: false                     // the owner was asked about a book found there, once in each run
     property var st: null                         // the service's state, null until it answers
     property var book: null                       // the records of one year
     property int today: W.today()
@@ -95,15 +97,24 @@ Item {
         sure = { one: true, yes: "Supratau", done: function () { request("POST", "seen") },
             text: what === "copy" ? "Knygelės failas buvo sugadintas. Atkurta ankstesnė kopija, gali trūkti paskutinio pakeitimo." : "Knygelės failas buvo sugadintas ir jo atkurti nepavyko. Knygelė pradėta iš naujo, senas failas paliktas šalia." }
     }
+    function cloudAsk() {
+        request("GET", "cloud?look=" + (page === "Cloud" ? 1 : 0), function (c) {
+            if (!c) return
+            if (JSON.stringify(c) !== JSON.stringify(cloud)) cloud = c
+            if (c.state === "found" && !told && !tile && page === "" && !pad && !cal && !sure) { told = true; open("Cloud") }
+        })
+    }
+    function cloudDo(what, done) { request("POST", "cloud?do=" + what, function (r) { if (!r) say(dead); else if (!r.ok) say(W.error(r.error)); else if (done) done(); cloudAsk(); poll() }) }
     function read(year) { request("GET", "records?today=" + today + "&year=" + year, function (b) { if (b) book = b }) }
     function say(text) { toast = text; toastTime.restart() }
 
     onTabChanged: if (tab === "Costs") read(0)
     onPadChanged: if (pad) toast = ""             // never over the keys
     onCalChanged: if (cal) toast = ""
-    onPageChanged: if (page !== "") toast = ""
+    onPageChanged: { if (page !== "") toast = ""; if (page === "Cloud") cloudAsk() }
 
     Timer { interval: app.st ? 5000 : 700; repeat: true; triggeredOnStart: true; running: app.onScreen; onTriggered: app.poll() }
+    Timer { interval: app.page === "Cloud" ? 1500 : 5000; repeat: true; triggeredOnStart: true; running: app.onScreen && app.st !== null; onTriggered: app.cloudAsk() }
     Timer { id: toastTime; interval: 4500; onTriggered: app.toast = "" }
 
     Loader { id: main; anchors.fill: parent; visible: app.page === ""; source: !app.st ? "" : !app.st.km.known || (!app.skipped && !app.st.asked && app.st.records === 0 && app.item("oil").state === "unset") ? "Start.qml" : app.tile ? "Half.qml" : "Full.qml" }

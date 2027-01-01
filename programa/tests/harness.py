@@ -45,8 +45,8 @@ def day(y, m, d): return (datetime.date(y, m, d) - datetime.date(1970, 1, 1)).da
 class Unit:
     LINK = struct.Struct("<I64s")                                  # core/link.h
 
-    def __init__(self, link=False):
-        self.proc = None
+    def __init__(self, link=False, server=None):
+        self.proc, self.server = None, server
         units.append(self)
         atexit.register(lambda: self.proc and self.proc.kill())
         self.root = tempfile.mkdtemp(prefix="sensus-book-")
@@ -62,7 +62,7 @@ class Unit:
         self.start()
 
     def start(self):
-        a = [SVC, "--root", self.root, "--port", str(self.port)] + (["--link", self.link_name] if self.link else [])
+        a = [SVC, "--root", self.root, "--port", str(self.port)] + (["--link", self.link_name] if self.link else []) + (["--server", self.server] if self.server else [])
         self.proc = subprocess.Popen(a, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
             try:
@@ -71,6 +71,22 @@ class Unit:
             except OSError:
                 time.sleep(0.05)
         raise SystemExit("the service does not answer")
+
+    def stick(self, text, name="knygele-raktas.txt"):
+        """a USB stick with one file; None: taken out"""
+        d = os.path.join(self.root, "UH1")
+        shutil.rmtree(d, ignore_errors=True)
+        if text is not None:
+            os.makedirs(d)
+            open(os.path.join(d, name), "w", encoding="utf-8").write(text)
+
+    def cloud(self, state=None, seconds=12, look=0):
+        """how the copy is, once it is so"""
+        end = time.time() + seconds
+        while True:
+            c = self.get("cloud", look=look)
+            if state is None or (c["state"] == state and not c["busy"]) or time.time() > end: return c
+            time.sleep(0.1)
 
     def kill(self):
         self.proc.kill()

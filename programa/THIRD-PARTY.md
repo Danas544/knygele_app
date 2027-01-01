@@ -9,3 +9,5 @@
 | `qml/icons/arrow_back.png`, `backspace.png`, `settings.png` | Google's [Material Icons](https://github.com/google/material-design-icons); the others are drawn by `tools/make-icons.py` | Apache 2.0, `licenses/material-icons.txt` |
 | `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU) (X119) | MIT, `licenses/openihu.txt` |
 | start-up, HMI, network and toolchain code in `view/`, `core/` and `ihu/` | [Homebrew / SPAppstore](https://github.com/aaayd/SPAppstore); the HMI sequence follows sls13n's [sensus-sdk](https://github.com/sls13n/sensus-sdk) | PolyForm Noncommercial 1.0.0, as this project |
+| `third_party/bearssl/` | [BearSSL](https://www.bearssl.org/) by Thomas Pornin | MIT, `licenses/bearssl.txt` |
+| `content/cacert.pem` | Mozilla's list of certificate roots, as [certifi](https://github.com/certifi/python-certifi) has it | [MPL 2.0](https://www.mozilla.org/MPL/2.0/) |

@@ -1,16 +1,18 @@
 /* main.c - the car book's service (KnygeleService.exe).
  *
  * On the unit it is started by the screen. On a PC it runs against a folder that stands in for the unit's drives:
- *   booksvc --root <folder> [--port N] [--link <name>]
- * --link gives the block shared with the screen (link.h) a name of its own. It listens on 127.0.0.1 only and never goes online. */
+ *   booksvc --root <folder> [--port N] [--link <name>] [--server http://127.0.0.1:N]
+ * --link gives the block shared with the screen (link.h) a name of its own. --server takes the place of
+ * api.github.com. It listens on 127.0.0.1 only and goes online only for the copy of the book, once the owner has given a key (cloud.c). */
 #include "app.h"
 #include "platform/platform.h"
+#include "net/net.h"
 
 char g_app[300], g_data[300];
 link_block *g_link;
 
 /* 1: ended; 0: another one runs already */
-static int start(const char *root, const char *app_dir, u16 port, const wchar_t *link)
+static int start(const char *root, const char *app_dir, u16 port, const char *server, const wchar_t *link)
 {
   char path[340];
   u32 i, last = 0;
@@ -32,7 +34,14 @@ static int start(const char *root, const char *app_dir, u16 port, const wchar_t 
   if (!g_link) g_link = pl_alloc(sizeof *g_link);     /* without the screen's half: no words on the tile */
   if (!g_link) return 1;
   if (pl_net_init()) pl_log("no sockets");
+  st_fmt(path, sizeof path, "%s\\cacert.pem", g_app);
+  n = http_load_roots(path);
+  if (n <= 0) pl_log("no trusted certificate roots in %s", path);
+#ifdef ST_IHU
+  permit_enable(1);
+#endif
   book_start();
+  cloud_start(server);
   api_serve(port);
   return 1;
 }
@@ -48,7 +57,7 @@ static DWORD serve(void *arg)
 {
   (void)arg;
   /* when another one runs already this one stays, idle: the unit started it and expects it to live */
-  if (start(0, g_dir, API_PORT, LINK_MAP)) TerminateProcess((HANDLE)66, 0);      /* CE's pseudo handle of this process */
+  if (start(0, g_dir, API_PORT, 0, LINK_MAP)) TerminateProcess((HANDLE)66, 0);      /* CE's pseudo handle of this process */
   return 0;
 }
 
@@ -72,16 +81,17 @@ int ihu_main(void)
 int main(int argc, char **argv)
 {
   static wchar_t name[80];
-  const char *root = 0, *link = 0;
+  const char *root = 0, *link = 0, *server = 0;
   u32 port = API_PORT, n = 0;
   int i;
   for (i = 1; i + 1 < argc; i++) {
     if (st_eq(argv[i], "--root")) root = argv[++i];
     else if (st_eq(argv[i], "--link")) link = argv[++i];
+    else if (st_eq(argv[i], "--server")) server = argv[++i];
     else if (st_eq(argv[i], "--port")) st_parse_u32(argv[++i], &port);
   }
   if (!root) return 2;
   for (; link && link[n] && n < 79; n++) name[n] = (wchar_t)link[n];
-  return start(root, "\\HDD3\\Qt\\" APP_ID "\\app", (u16)port, link ? name : 0) ? 0 : 1;
+  return start(root, "\\HDD3\\Qt\\" APP_ID "\\app", (u16)port, server, link ? name : 0) ? 0 : 1;
 }
 #endif

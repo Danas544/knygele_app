@@ -54,7 +54,7 @@ if part == "b":
     s.until(lambda: s.says("6\u00a0300 km"))
     # another day, from the calendar, and other kilometres
     s.tap("job:tyres"); s.tap("itemdone"); s.tap("day:2"); check("the calendar", app.property("cal") is not None); s.picture("8-kalendorius"); nar("calendar")
-    s.tap("cal:-"); s.tap("cal:15"); s.tap("km:tap"); s.tap("drum:3"); s.type_("100"); s.picture("9-rida"); s.tap("pad:ok"); check("the digits from the touched one on", s.says("85\u00a0100 km"), s.texts()); s.tap("save"); s.wait(0.6)
+    s.tap("cal:-"); s.tap("cal:15"); s.tap("km:tap"); s.tap("drum:2"); s.type_("5100"); s.picture("9-rida"); s.tap("pad:ok"); check("the digits from the touched one on", s.says("85\u00a0100 km"), s.texts()); s.tap("save"); s.wait(0.6)
     i = u.item("tyres", T); d = datetime.date(1970, 1, 1) + datetime.timedelta(days=i["lday"]); check("the day of the calendar", d.day == 15 and i["lkm"] == 85100, (i, d))
 
     # the odometer

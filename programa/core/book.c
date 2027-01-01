@@ -1,4 +1,4 @@
-/* book.c - the car's book. Nothing here goes online.
+/* book.c - the car's book. Nothing here goes online: that is cloud.c.
  *
  * The unit gives its apps no odometer. So the owner's readings are kept, and between them the book goes on by what the
  * car has driven a day on average. Everything is due by kilometres or by date, whichever comes first. */
@@ -31,6 +31,7 @@ static record g_log[LOG_MAX];
 static item g_item[N_KINDS];
 static u32 g_nodo, g_nlog, g_next = 1, g_year = 15000, g_stamp = 1;
 static u32 g_asked;                                    /* the question about the car's own number was answered or left out */
+static int g_begun, g_unsaved;                         /* not the book of the last time: begun anew, or an older one; read from elsewhere and not in its place yet */
 static int g_trouble;                                  /* COPY, LOST: what became of a book that could not be read, until the owner has seen it */
 enum { COPY = 1, LOST };
 static struct { reading odo[ODO_MAX]; record log[LOG_MAX]; item items[N_KINDS]; u32 nodo, nlog, next, year, asked; } g_was;      /* before a change: back to it when that cannot be written */
@@ -89,10 +90,12 @@ static int save(void)
   for (i = 0; i < g_nlog; i++) sb_fmt(&b, "%s{\"id\":%u,\"k\":\"%s\",\"d\":%u,\"km\":%u,\"ct\":%u,\"due\":%u,\"e\":%u,\"r\":%u}", i ? ",\n" : "", g_log[i].id, KINDS[g_log[i].k].key, g_log[i].day, g_log[i].km, g_log[i].cents, g_log[i].due, (u32)g_log[i].est, (u32)g_log[i].reading);
   sb_str(&b, "]}");
   name(p, ""); name(t, ".new"); name(o, ".bak");
+  pl_lock();                                           /* cloud.c reads it meanwhile */
   bad = b.failed || pl_write_all(t, b.p, b.len);
   if (!bad && pl_exists(p)) { pl_delete(o); bad = pl_rename(p, o); }
   if (!bad && pl_rename(t, p)) { bad = 1; pl_rename(o, p); }
   if (bad) pl_delete(t);
+  pl_unlock();
   sb_free(&b);
   if (bad) pl_log("the book cannot be written");
   return bad;
@@ -151,10 +154,11 @@ void book_start(void)
   if (load("")) { pl_log("the book: %u readings, %u records", g_nodo, g_nlog); return; }
   if (there) aside();
   if (load(".new")) pl_log("the book was read from the one just written");
-  else if (load(".bak")) { pl_log("the book was read from the copy of the time before"); g_trouble = COPY; }
-  else { defaults(); pl_log("a new book"); if (there) g_trouble = LOST; return; }
-  save();
+  else if (load(".bak")) { pl_log("the book was read from the copy of the time before"); g_trouble = COPY; g_begun = 1; }
+  else { defaults(); g_begun = 1; pl_log("a new book"); if (there) g_trouble = LOST; return; }
+  g_unsaved = 1;
 }
+void book_settle(void) { if (g_unsaved && !save()) g_unsaved = 0; }
 
 void book_seen(void) { g_trouble = 0; }
 
@@ -167,11 +171,38 @@ static void before(void)
 /* what was changed since before() is written, or it did not happen */
 static const char *kept(void)
 {
-  g_stamp++;
+  __atomic_add_fetch(&g_stamp, 1, __ATOMIC_RELEASE);
   if (!save()) return 0;
   memcpy(g_odo, g_was.odo, sizeof g_odo); memcpy(g_log, g_was.log, sizeof g_log); memcpy(g_item, g_was.items, sizeof g_item);
   g_nodo = g_was.nodo; g_nlog = g_was.nlog; g_next = g_was.next; g_year = g_was.year; g_asked = g_was.asked;
   return "The book cannot be written.";
+}
+
+u32 book_stamp(void) { return __atomic_load_n(&g_stamp, __ATOMIC_ACQUIRE); }
+int book_empty(void) { return !g_nodo && !g_nlog; }
+int book_begun(void) { return g_begun; }
+char *book_bytes(u32 *n)
+{
+  char p[340], *t;
+  name(p, "");
+  pl_lock(); t = pl_read_all(p, n, 1u << 21); pl_unlock();
+  return t;
+}
+const char *book_restore(void)
+{
+  char p[340], old[340];
+  const char *e;
+  u32 n;
+  before();
+  if (!book_empty()) {
+    name(p, "");
+    for (n = 1; n < 100; n++) { st_fmt(old, sizeof old, "%s\\book-old%u.json", g_data, n); if (!pl_exists(old)) break; }
+    if (n == 100 || pl_copy(p, old)) return "The book cannot be written.";
+  }
+  if (!load(".cloud")) return "The copy cannot be read.";
+  e = kept();
+  if (!e) { g_trouble = 0; pl_log("the book was taken from the copy online: %u readings, %u records", g_nodo, g_nlog); }
+  return e;
 }
 
 /* ---- the odometer ----------------------------------------------------------------------------------- */

@@ -13,6 +13,10 @@ WeatherShell *shell_start(QQuickView *view);           /* before the QML is load
 void shell_qml_loaded(WeatherShell *shell);            /* after it */
 void shell_tile(WeatherShell *shell, const wchar_t *text, const wchar_t *picture);      /* what the collapsed tile shows from now on; "" for the app's own */
 
+/* network.cpp */
+bool permit_start();                                 /* false: the service has to do without */
+void permit_stop();
+
 /* unit.cpp */
 void unit_start(WeatherShell *shell);
 

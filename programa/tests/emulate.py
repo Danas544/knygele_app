@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Runs build/pkg/KnygeleService.exe, the very file for the unit, in an ARM emulator, and writes into its book.
-With "old" it finds a book that is there already. It shows that the ARM program is sound, not how it looks: the screen itself is not here."""
+With "old" it finds a book that is there already; with "copy" it sends the book over its own TLS to a stand-in for GitHub (needs
+openssl), and with "github" it goes to the real one with a key that is none. It shows that the ARM program is sound, not how it looks: the screen itself is not here."""
 import json
 import os
 import select
@@ -37,7 +38,7 @@ uc.ctl_set_cpu_model({"A9": UC_CPU_ARM_CORTEX_A9, "A15": UC_CPU_ARM_CORTEX_A15}[
 base = pe.OPTIONAL_HEADER.ImageBase
 uc.mem_map(base, (pe.OPTIONAL_HEADER.SizeOfImage + 0xFFFF) & ~0xFFFF)
 uc.mem_write(base, bytes(pe.get_memory_mapped_image()))
-uc.mem_map(HEAP, HEAP_SIZE); uc.mem_map(STACKS, STACK * 8); uc.mem_map(STUBS, 0x10000)
+uc.mem_map(HEAP, HEAP_SIZE); uc.mem_map(STACKS, STACK * 128); uc.mem_map(STUBS, 0x10000)
 uc.reg_write(UC_ARM_REG_C1_C0_2, uc.reg_read(UC_ARM_REG_C1_C0_2) | 0xF << 20); uc.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
 names = []
 for e in pe.DIRECTORY_ENTRY_IMPORT:
@@ -245,6 +246,30 @@ results = []
 def check(name, ok, detail=""): results.append(ok); print("%s  %s%s" % ("ok  " if ok else "FAIL", name, "" if ok else "  -> %s" % str(detail)[:700]), flush=True)
 
 
+WEB = next((a for a in ("copy", "github") if a in sys.argv), None)
+if WEB:
+    sys.path.insert(0, os.path.join(HERE, "tests"))
+    from fakes import KEY, REPO, GitHub, sha
+    hub = GitHub()
+    data = os.path.join(os.path.dirname(APP), "data"); os.makedirs(data, exist_ok=True)
+    json.dump({"v": 1, "repo": REPO, "key": KEY, "on": 1, "sha": "", "tried": "", "at": 0}, open(os.path.join(data, "cloud.json"), "w"))
+if WEB == "copy":
+    import ssl, subprocess
+    c = lambda n: os.path.join(ROOT, n)
+    def openssl(*a): subprocess.run(["openssl"] + list(a), check=True, capture_output=True, env=dict(os.environ, MSYS_NO_PATHCONV="1"))
+    open(c("x.cnf"), "w").write("[req]\ndistinguished_name=d\n[d]\n[ca]\nbasicConstraints=critical,CA:TRUE\n[ee]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:api.github.com\n")
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", c("ca.key"), "-out", c("ca.pem"), "-subj", "/CN=Test CA", "-days", "30", "-config", c("x.cnf"), "-extensions", "ca")
+    openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", c("ee.key"), "-out", c("ee.csr"), "-subj", "/CN=api.github.com", "-config", c("x.cnf"))
+    openssl("x509", "-req", "-in", c("ee.csr"), "-CA", c("ca.pem"), "-CAkey", c("ca.key"), "-CAcreateserial", "-out", c("ee.pem"), "-days", "30", "-extfile", c("x.cnf"), "-extensions", "ee")
+    open(os.path.join(APP, "cacert.pem"), "a").write("\n" + open(c("ca.pem")).read())
+    x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(c("ee.pem"), c("ee.key")); hub.server.socket = x.wrap_socket(hub.server.socket, server_side=True)
+    plain = connect
+    def connect(s, a, n):
+        if struct.unpack(">H", rd(a + 2, 2))[0] == 443: uc.mem_write(a + 2, struct.pack(">H", hub.server.server_address[1]) + socket.inet_aton("127.0.0.1"))
+        return plain(s, a, n)
+    table[names.index("connect")] = connect
+
+
 def user():
     """what the screen would do, from outside"""
     T = 20817
@@ -253,6 +278,22 @@ def user():
     item = lambda k, d=T: [i for i in call("GET", "state", today=d)["items"] if i["k"] == k][0]
     try:
         while port is None: time.sleep(0.05)
+        if WEB:
+            def until(ok, seconds):
+                end = time.time() + seconds
+                while time.time() < end:
+                    c = call("GET", "cloud")
+                    if ok(c) and not c["busy"]: break
+                    time.sleep(0.2)
+                return c
+            f = os.path.join(data, "book.json"); mine = lambda: open(f, "rb").read()
+            call("POST", "km", km=87450, day=T)
+            if WEB == "github": c = until(lambda c: c["state"] == "badkey", 60); check("GitHub itself, over the program's own TLS, refuses a key that is none", c["state"] == "badkey", (c, log[-6:])); results.append(None); return
+            c = until(lambda c: c["state"] == "ok", 60); check("the ARM program sends the book over its own TLS", c["state"] == "ok" and hub.file == mine(), (c, log[-8:]))
+            for n in range(120): call("POST", "done", k="wash", day=T, ct=1000 + n)
+            until(lambda c: c["state"] == "ok" and hub.file == mine(), 40); check("a longer one too, byte for byte", hub.file == mine() and json.load(open(os.path.join(data, "cloud.json")))["sha"] == sha(mine()), len(hub.file))
+            there = hub.file; hub.file = there.replace(b"87450", b"88450"); call("POST", "done", k="wash", day=T, ct=1); c = until(lambda c: c["state"] == "found", 40)
+            check("another book there is asked about", c["state"] == "found" and c["found"]["records"] == 120, c); call("POST", "cloud", do="restore"); s = call("GET", "state", today=T); check("and given back", s["km"]["now"] == 88450 and s["records"] == 120, s["km"]); results.append(None); return
         if OLD:
             s = call("GET", "state", today=T); check("it reads the book there is", s["km"]["now"] == 87450 and s["records"] == 300 and s["trouble"] == "", (s["km"], s["records"]))
             o = item("oil"); check("and its reckoned kilometres", o["about"] and o["lkm"] == 85000 and o["leftKm"] == 12550, o)
@@ -272,9 +313,13 @@ def user():
 
 
 threads.append(Thread(0, base + pe.OPTIONAL_HEADER.AddressOfEntryPoint, 0, alloc(4)))
+named["KnygelePermit"] = alloc(1024)
 threading.Thread(target=user, daemon=True).start()
 began, beat, seq = time.time(), 0, 0
 while None not in results and time.time() - began < 100:
+    # the screen's half of the network permit (view/permit_view.h): grants what is asked
+    p = named["KnygelePermit"]; w32(p, GetTickCount() or 1); want = u32(p + 4)
+    if want != u32(p + 264): w32(p + 268, 1); w32(p + 264, want)
     if not any([run(t) for t in list(threads) if not t.dead]): time.sleep(0.002)
 print("\n".join(log[-14:]))
 print("%d checks, %d failed, %.0f s, %d kB of memory used at most" % (len(results) - 1, results.count(False), time.time() - began, (top - HEAP) // 1024))

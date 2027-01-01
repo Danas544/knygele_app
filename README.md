@@ -11,13 +11,32 @@ Nuotraukos iš kompiuterio, skaičiai bandomieji.
 - Tepalai skaičiuojami kas 15 000 km arba kas metus, kas ateis pirmiau. Automobilis pats skaičiuoja nuo 30 000 km, todėl užtenka įrašyti, kiek jis rodo iki serviso: rodo 21 300, tepalams liko 6 300.
 - Ridos „Sensus“ savo programoms neduoda. Ją įrašo savininkas, o tarp įrašų programa ją spėja ir taip parašo.
 - Primena tik atidaryta: pati nepasileidžia.
-- Interneto nenaudoja. Įrašai lieka automobilyje, o pašalinus programą gali dingti.
+- Įrašai laikomi automobilyje. Jei nori, jų kopija siunčiama į **tavo paties privačią GitHub saugyklą**, iš jos knygelę galima susigrąžinti. Be tavo rakto programa interneto nenaudoja.
 
 **Automobilyje dar nebandyta.** Bandyta kompiuteryje ir ARM emuliatoriuje. Tai neoficiali programa, su „Volvo“ nesusijusi, naudoji savo rizika. Pildyk ją stovėdamas.
 
 ## Įdiegimas
 
 Skirta IHU 3.2, diegiama per [Homebrew](https://github.com/aaayd/SPAppstore): **Repositories → Add repository**, įrašyk `Danas544/volvo-apps`, sąraše pasirink **Knygelė**.
+
+## Kopija internete
+
+Kiekvienas naudoja savo saugyklą ir savo raktą, todėl kitų įrašų nemato niekas. Rakto programoje nėra.
+
+1. GitHub susikurk **privačią** saugyklą.
+2. [Susikurk raktą](https://github.com/settings/personal-access-tokens/new) (Fine-grained token): **Only select repositories** – tik ta saugykla, **Repository permissions → Contents: Read and write**.
+3. Į USB atmintuką įrašyk failą `knygele-raktas.txt`:
+   ```
+   saugykla = vardas/saugykla
+   raktas = github_pat_...
+   ```
+   Windows kompiuteryje tą padaro ir raktą patikrina `Paruosti-rakta.ps1`:
+   ```
+   powershell -ExecutionPolicy Bypass -File Paruosti-rakta.ps1 -Saugykla vardas/saugykla
+   ```
+4. Automobilyje: **Knygelė → nustatymai → Kopija internete**, įkišk USB. Po to failą iš jo ištrink.
+
+Kopija išsiunčiama po kiekvieno pakeitimo, kai programa atidaryta ir yra internetas. Jei saugykloje jau yra kita knygelė, programa klausia, kurią palikti. Ar saugykla privati, tikrinama prieš kiekvieną siuntimą, į viešą nesiunčiama. Raktas automobilyje laikomas paprastame faile, todėl parduodamas automobilį spausk **Pašalinti raktą** arba panaikink raktą GitHub.
 
 ## Kodas
 
