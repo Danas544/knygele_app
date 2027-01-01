@@ -70,7 +70,7 @@ static void log_json(st_buf *b)
 /* 1: b holds the answer */
 static int get(const char *path, const char *q, st_buf *b)
 {
-  if (st_eq(path, "/api/state")) { book_fills(); book_state_json(b, (u32)number(q, "today", 0)); }
+  if (st_eq(path, "/api/state")) { cloud_take(); book_fills(); book_state_json(b, (u32)number(q, "today", 0)); }
   else if (st_eq(path, "/api/records")) book_records_json(b, (u32)number(q, "year", 0), (u32)number(q, "today", (int)(pl_unix() / 86400)));
   else if (st_eq(path, "/api/at")) book_at_json(b, (u32)number(q, "day", 0), (u32)number(q, "today", 0));
   else if (st_eq(path, "/api/cloud")) cloud_json(b, number(q, "look", 0) == 1);
@@ -88,7 +88,7 @@ static const char *post(const char *path, const char *q, int *known)
   *known = 1; a[0] = b[0] = 0;
   query(q, "k", a, sizeof a);
   if (st_eq(path, "/api/km")) return book_km((u32)number(q, "km", 0), (u32)number(q, "day", 0), number(q, "force", 0) == 1);
-  if (st_eq(path, "/api/done")) return book_done(a, (u32)number(q, "day", 0), (u32)number(q, "km", 0), (u32)number(q, "ct", 0), (u32)number(q, "due", 0), number(q, "oil", 0) == 1, number(q, "sure", 1) == 1);
+  if (st_eq(path, "/api/done")) return book_done(a, (u32)number(q, "day", 0), (u32)number(q, "km", 0), (u32)number(q, "ct", 0), (u32)number(q, "due", 0), number(q, "with", 0) & 7, number(q, "sure", 1) == 1);
   if (st_eq(path, "/api/item")) { query(q, "key", b, sizeof b); return book_item(a, b, (u32)number(q, "value", -1)); }
   if (st_eq(path, "/api/volvo")) return book_volvo((u32)number(q, "left", -1), (u32)number(q, "today", 0), (u32)number(q, "day", 0));
   if (st_eq(path, "/api/cloud")) { query(q, "do", b, sizeof b); return cloud_do(b); }

@@ -1,11 +1,19 @@
 // the words of the app: names, days, sizes, and what the service says, in Lithuanian
 .pragma library
 
-var NAMES = { oil: "Tepalai", service: "Servisas", ta: "Techninė apžiūra", tpvca: "Draudimas", kasko: "Kasko", tyres: "Padangos", brakes: "Stabdžiai", fluid: "Stabdžių skystis", cabin: "Salono filtras", air: "Oro filtras",
+var NAMES = { oil: "Tepalai", service: "Volvo servisas", ta: "Techninė apžiūra", tpvca: "Draudimas", kasko: "Kasko", tyres: "Padangų keitimas", erad: "ERAD tepalai", gearbox: "Greičių dėžės tepalai", brakes: "Stabdžiai", fluid: "Stabdžių skystis", cabin: "Salono filtras", air: "Oro filtras",
     plugs: "Žvakės", belt: "Diržas", battery: "Akumuliatorius", repair: "Remontas", parts: "Dalys", wash: "Plovykla", fuel: "Kuras", parking: "Stovėjimas", tax: "Mokesčiai", other: "Kita" }
 // what the page for writing it down is called
-var DONE = { oil: "Pakeisti tepalai", service: "Atliktas servisas", ta: "Praeita apžiūra", tpvca: "Naujas draudimas", kasko: "Naujas kasko", tyres: "Pakeistos padangos", brakes: "Pakeisti stabdžiai", fluid: "Pakeistas skystis",
+var DONE = { oil: "Pakeisti tepalai", service: "Atliktas servisas", ta: "Praeita apžiūra", tpvca: "Naujas draudimas", kasko: "Naujas kasko", tyres: "Pakeistos padangos", erad: "Pakeisti ERAD tepalai", gearbox: "Pakeisti dėžės tepalai", brakes: "Pakeisti stabdžiai", fluid: "Pakeistas skystis",
     cabin: "Pakeistas filtras", air: "Pakeistas filtras", plugs: "Pakeistos žvakės", belt: "Pakeistas diržas", battery: "Naujas akumuliatorius" }
+// what it is for, in a sentence or two: the names alone did not say it. The intervals are those of Volvo's own list for plug-in hybrids (USA, 2025; README.md)
+var WHAT = { oil: "Variklio tepalai ir jų filtras, pagal tavo taisyklę: dažniau, negu prašo automobilis. Kitus filtrus gali pažymėti kartu.",
+    service: "Patikrinimas, kurio prašo pats automobilis: nauji tepalai ir jų filtras, tikrinami stabdžiai, skysčiai, padangos, žibintai. Kiti filtrai keičiami pagal savo terminą.",
+    tyres: "Knygelė pati primins prieš sezoną. Nuo lapkričio 10\u00a0d. iki kovo 31\u00a0d. su vasarinėmis važiuoti negalima.",
+    erad: "Galinės ašies elektros variklio tepalai. Terminą nurodyk tokį, kokį pataria servisas.",
+    gearbox: "Volvo rašo, kad įprastai važiuojant jų keisti nereikia, o sunkiomis sąlygomis gali reikėti. Terminą nurodyk pagal serviso patarimą.",
+    cabin: "Salono oro filtras. Volvo pataria keisti bent kartą per metus.", air: "Variklio oro filtras. Volvo lentelėje – kas 64\u00a0000 km, dulkėtuose keliuose dažniau.",
+    plugs: "Volvo lentelėje – kas 96\u00a0000 km.", fluid: "Volvo lentelėje – kas 3 metus.", belt: "Volvo lentelėje paskirstymo diržas – kas 240\u00a0000 km arba 10 metų." }
 var COSTS = ["fuel", "wash", "parking", "repair", "parts", "tax", "other"]
 var MONTHS = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"]
 var SHORT = ["Sau", "Vas", "Kov", "Bal", "Geg", "Bir", "Lie", "Rgp", "Rgs", "Spa", "Lap", "Grd"]
@@ -22,6 +30,7 @@ function tenths(n) { return Math.floor(n / 10) + "," + n % 10 }
 function money(cents) { var c = cents % 100; return km(Math.floor(cents / 100)) + "," + (c < 10 ? "0" : "") + c + "\u00a0€" }
 function span(days, guess) { return days < 100 ? (guess ? "apie " : "") + days + "\u00a0d." : days < 700 ? "apie " + Math.round(days / 30.44) + "\u00a0mėn." : "apie " + (days / 365.25).toFixed(1).replace(".", ",") + "\u00a0m." }
 function every(i) {
+    if (i.turn) return "du kartus per metus"
     var a = i.km ? "kas " + km(i.km) + " km" : "", b = !i.mo ? "" : i.mo % 12 ? "kas " + i.mo + " mėn." : i.mo === 12 ? "kas metus" : "kas " + i.mo / 12 + " m."
     return a && b ? a + " arba " + b : a || b
 }
@@ -29,12 +38,14 @@ function every(i) {
 // an insurance taken for a year ends the day before that day comes round
 function until(k, day, months) { return addMonths(day, months) - (k === "tpvca" || k === "kasko" ? 1 : 0) }
 function first(i) {
+    if (i.turn && i.left <= 0) return i.turn === 1 ? "galima keisti" : "laikas keisti"
     if (i.state === "unset") return i.lday ? "be termino" : "nenustatyta"
     var byKm = i.byKm && (!i.byDay || i.days < i.left || i.leftKm <= 0)
     if (i.byDay && i.left < 0 && !(i.byKm && i.leftKm <= 0)) return i.until ? "baigėsi" : "laikas"
-    return byKm ? (i.leftKm <= 0 ? "laikas" : "liko " + km(i.leftKm) + " km") : i.left === 0 ? "šiandien" : "liko " + span(i.left, i.guess)
+    return byKm ? (i.leftKm <= 0 ? "laikas" : "liko " + km(i.leftKm) + " km") : i.left === 0 ? "šiandien" : "liko " + span(i.left, i.guess && !i.turn)
 }
 function second(i, now) {
+    if (i.turn && i.state !== "off") return i.turn === 1 ? "Vasarines galima nuo balandžio 1 d." : "Žiemines uždėk iki lapkričio 10 d."
     if (i.state === "unset" && i.lday) return "Paskutinį kartą " + long_(i.lday, now) + (i.km ? ". Nurodyk ridą" : ". Nurodyk, kas kiek")
     if (i.state === "unset") return i.until ? "Paliesk ir nurodyk, iki kada galioja" : "Paliesk ir nurodyk, kada darytas"
     if (i.byKm && i.leftKm <= 0) return i.leftKm === 0 ? "Atėjo laikas pagal ridą" : "Turėjo būti prieš " + km(-i.leftKm) + " km"

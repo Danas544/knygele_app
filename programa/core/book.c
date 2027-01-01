@@ -5,20 +5,23 @@
 #include "app.h"
 #include "platform/platform.h"
 
-enum { TASK = 1, UNTIL = 2, COST = 4, EVE = 8 };       /* UNTIL: has a date it is valid to, as an insurance has; EVE: taken for a year, it ends the day before that day comes round */
+enum { TASK = 1, UNTIL = 2, COST = 4, EVE = 8, TURN = 16 };       /* UNTIL: has a date it is valid to, as an insurance has; EVE: taken for a year, it ends the day before that day comes round; TURN: due when the season turns */
 typedef struct { const char *key, *name; u8 what, on; u32 km, months; } kind;
 /* Only the oil's interval is the owner's own word and the service's what the car counts down from (by months the sources differ); the inspection is every two years by
  * law, an insurance is for one. All others start without one: the owner takes it from the service book. */
 static const kind KINDS[] = {
-  { "oil", "Tepalai", TASK, 1, 15000, 12 }, { "service", "Servisas", TASK, 1, 30000, 0 },
+  { "oil", "Tepalai", TASK, 1, 15000, 12 }, { "service", "Volvo servisas", TASK, 1, 30000, 0 },
   { "ta", "Techninė apžiūra", TASK | UNTIL, 1, 0, 24 }, { "tpvca", "Draudimas", TASK | UNTIL | EVE, 1, 0, 12 }, { "kasko", "Kasko", TASK | UNTIL | EVE, 0, 0, 12 },
-  { "tyres", "Padangos", TASK, 1, 0, 6 }, { "brakes", "Stabdžiai", TASK, 0, 0, 0 }, { "fluid", "Stabdžių skystis", TASK, 0, 0, 0 },
+  { "erad", "ERAD tepalai", TASK, 0, 0, 0 }, { "gearbox", "Greičių dėžės tepalai", TASK, 0, 0, 0 },
+  { "tyres", "Padangų keitimas", TASK | TURN, 1, 0, 0 }, { "brakes", "Stabdžiai", TASK, 0, 0, 0 }, { "fluid", "Stabdžių skystis", TASK, 0, 0, 0 },
   { "cabin", "Salono filtras", TASK, 0, 0, 0 }, { "air", "Oro filtras", TASK, 0, 0, 0 }, { "plugs", "Žvakės", TASK, 0, 0, 0 },
   { "belt", "Diržas", TASK, 0, 0, 0 }, { "battery", "Akumuliatorius", TASK, 0, 0, 0 },
   { "repair", "Remontas", COST, 0, 0, 0 }, { "parts", "Dalys", COST, 0, 0, 0 }, { "wash", "Plovykla", COST, 0, 0, 0 }, { "fuel", "Kuras", COST, 0, 0, 0 },
   { "parking", "Stovėjimas", COST, 0, 0, 0 }, { "tax", "Mokesčiai", COST, 0, 0, 0 }, { "other", "Kita", COST, 0, 0, 0 } };
 #define N_KINDS ((int)(sizeof KINDS / sizeof *KINDS))
 enum { OIL, SERVICE };
+#define OVERDUE_IS_LAW(turn) ((turn) == WINTER)      /* summer tyres may not be driven from 10 November to 31 March; winter ones may be all year */
+enum { SUMMER = 1, WINTER };
 
 #define ODO_MAX 400
 #define LOG_MAX 4000
@@ -192,13 +195,13 @@ char *book_bytes(u32 *n)
   pl_lock(); t = pl_read_all(p, n, 1u << 21); pl_unlock();
   return t;
 }
-const char *book_restore(void)
+const char *book_restore(int aside_)
 {
   char p[340], old[340];
   const char *e;
   u32 n;
   before();
-  if (!book_empty()) {
+  if (aside_ && !book_empty()) {
     name(p, "");
     for (n = 1; n < 100; n++) { st_fmt(old, sizeof old, "%s\\book-old%u.json", g_data, n); if (!pl_exists(old)) break; }
     if (n == 100 || pl_copy(p, old)) return "The book cannot be written.";
@@ -293,7 +296,7 @@ const char *book_km(u32 km, u32 day, int force)
 }
 
 /* ---- what is due ------------------------------------------------------------------------------------ */
-typedef struct { int set, about, by_km, by_day, left_km, left_days, days, state; u32 lkm, lday, due, next_km, used; } outlook;
+typedef struct { int set, about, by_km, by_day, left_km, left_days, days, state, turn; u32 lkm, lday, due, next_km, used; } outlook;
 enum { OVER, SOON, FINE, UNSET, OFF };
 
 static record *last_of(int k, u32 today)               /* the latest time it was done, of the records */
@@ -301,6 +304,21 @@ static record *last_of(int k, u32 today)               /* the latest time it was
   record *z = 0; u32 i;
   for (i = 0; i < g_nlog; i++) if (g_log[i].k == k && (g_log[i].day <= today || !today) && (!z || g_log[i].day > z->day || (g_log[i].day == z->day && g_log[i].id > z->id))) z = &g_log[i];
   return z || !today ? z : last_of(k, 0);
+}
+
+/* The tyres: summer ones from 1 April, winter ones by 10 November. A change made from March on was the one to summer tyres, from
+ * September on the one to winter tyres. What was missed for a whole season is not asked for any more: the next one is. */
+static void turn_of(outlook *o, u32 today)
+{
+  int y, m, d, k, from;
+  day_split(today, &y, &m, &d);
+  if (!o->lday) { o->lday = today >= day_of(y, 11, 10) ? day_of(y, 11, 10) : today >= day_of(y, 4, 1) ? day_of(y, 4, 1) : day_of(y - 1, 11, 10); o->about = 2; }      /* nothing known: then the right ones are on */
+  day_split(o->lday, &from, &m, &d);
+  for (k = 0; from + k / 2 <= y + 2; k++) {
+    u32 opens = k % 2 ? day_of(from + k / 2, 9, 1) : day_of(from + k / 2, 3, 1);
+    if (opens <= o->lday || (o->turn && opens > today)) continue;
+    o->turn = k % 2 ? WINTER : SUMMER; o->due = k % 2 ? day_of(from + k / 2, 11, 10) : day_of(from + k / 2, 4, 1);
+  }
 }
 
 static outlook look(int k, u32 today)
@@ -312,8 +330,9 @@ static outlook look(int k, u32 today)
   memset(&o, 0, sizeof o);
   o.lkm = t->lkm; o.lday = t->lday; o.due = t->due;
   if (z && z->day >= t->lday) { o.about = z->est; o.lkm = z->est ? km_at(z->day, today) : z->km; o.lday = z->day; o.due = z->due; }
-  if (t->km && o.lkm && km) { o.by_km = 1; o.next_km = o.lkm + t->km; o.left_km = (int)o.next_km - (int)km; o.days = (int)((double)o.left_km * 1000.0 / r); u = km > o.lkm ? (u32)((double)(km - o.lkm) * 1000.0 / t->km) : 0; o.used = u; }
-  if (!o.due && t->months && o.lday) o.due = day_add_months(o.lday, t->months) - (KINDS[k].what & EVE ? 1 : 0);
+  if (KINDS[k].what & TURN) { o.due = 0; turn_of(&o, today); }
+  else if (t->km && o.lkm && km) { o.by_km = 1; o.next_km = o.lkm + t->km; o.left_km = (int)o.next_km - (int)km; o.days = (int)((double)o.left_km * 1000.0 / r); u = km > o.lkm ? (u32)((double)(km - o.lkm) * 1000.0 / t->km) : 0; o.used = u; }
+  if (!o.due && t->months && o.lday && !(KINDS[k].what & TURN)) o.due = day_add_months(o.lday, t->months) - (KINDS[k].what & EVE ? 1 : 0);
   if (o.due) {
     o.by_day = 1; o.left_days = (int)o.due - (int)today;
     if (!o.by_km || o.left_days < o.days) o.days = o.left_days;
@@ -323,6 +342,7 @@ static outlook look(int k, u32 today)
   if (o.used > 1000) o.used = 1000;
   o.set = o.by_km || o.by_day;
   o.state = !t->on ? OFF : !o.set ? UNSET : (o.by_km && o.left_km <= 0) || (o.by_day && o.left_days < 0) ? OVER : (o.by_km && o.left_km <= 1000) || (o.by_day && o.left_days <= 30) ? SOON : FINE;
+  if (o.turn && o.state == OVER && !OVERDUE_IS_LAW(o.turn)) o.state = SOON;
   return o;
 }
 
@@ -340,7 +360,7 @@ static void tile(int k, const outlook *o)              /* the most urgent, for t
   t[0] = 0;
   if (k >= 0 && o->state == OVER) st_fmt(t, sizeof t, "%s: laikas!", KINDS[k].name);
   else if (k >= 0 && o->by_km && (!o->by_day || o->days < o->left_days)) { thousands(n, sizeof n, o->next_km); st_fmt(t, sizeof t, "%s ties %s km", KINDS[k].name, n); }
-  else if (k >= 0) { day_split(o->due, &y, &m, &d); st_fmt(t, sizeof t, "%s iki %d-%c%c-%c%c", KINDS[k].name, y, '0' + m / 10, '0' + m % 10, '0' + d / 10, '0' + d % 10); }
+  else if (k >= 0) { day_split(o->due, &y, &m, &d); st_fmt(t, sizeof t, "%s %s %d-%c%c-%c%c", o->turn == SUMMER ? "Vasarinės padangos" : o->turn ? "Žieminės padangos" : KINDS[k].name, o->turn == SUMMER ? "nuo" : "iki", y, '0' + m / 10, '0' + m % 10, '0' + d / 10, '0' + d % 10); }
   for (s = 0, same = 1; s < sizeof t && same; s++) { same = t[s] == g_link->tile_text[s]; if (!t[s]) break; }
   if (same) return;
   s = LINK_LOAD(g_link->tile_seq) | 1;
@@ -401,9 +421,9 @@ void book_state_json(st_buf *b, u32 today)
   for (j = 0; j < n; j++) {
     const outlook *a = &o[order[j]]; const item *s = &g_item[order[j]];
     i = order[j];
-    sb_fmt(b, "%s{\"k\":\"%s\",\"until\":%s,\"state\":\"%s\",\"on\":%s,\"km\":%u,\"mo\":%u,\"lkm\":%u,\"lday\":%u,\"about\":%s,\"guess\":%s,\"due\":%u,\"next\":%u,\"byKm\":%s,\"leftKm\":%d,\"byDay\":%s,\"left\":%d,\"days\":%d,\"used\":%u}", j ? "," : "",
-           KINDS[i].key, KINDS[i].what & UNTIL ? "true" : "false", STATE[a->state], s->on ? "true" : "false", s->km, s->months, a->lkm, a->lday, a->about ? "true" : "false", s->guess == DAY_TOO && a->lday == s->lday && a->lkm == s->lkm ? "true" : "false", a->due, a->next_km,
-           a->by_km ? "true" : "false", a->left_km, a->by_day ? "true" : "false", a->left_days, a->days, a->used);
+    sb_fmt(b, "%s{\"k\":\"%s\",\"until\":%s,\"state\":\"%s\",\"on\":%s,\"km\":%u,\"mo\":%u,\"lkm\":%u,\"lday\":%u,\"about\":%s,\"guess\":%s,\"due\":%u,\"next\":%u,\"byKm\":%s,\"leftKm\":%d,\"byDay\":%s,\"left\":%d,\"days\":%d,\"used\":%u,\"turn\":%d}", j ? "," : "",
+           KINDS[i].key, KINDS[i].what & UNTIL ? "true" : "false", STATE[a->state], s->on ? "true" : "false", s->km, s->months, a->lkm, a->lday, a->about ? "true" : "false", a->about == 2 || (s->guess == DAY_TOO && a->lday == s->lday && a->lkm == s->lkm) ? "true" : "false", a->due, a->next_km,
+           a->by_km ? "true" : "false", a->left_km, a->by_day ? "true" : "false", a->left_days, a->days, a->used, a->turn);
   }
   sb_str(b, "]}");
   share(o, today);
@@ -474,21 +494,24 @@ static record *put(int k, u32 day, u32 km, u32 cents, u32 due, int est)
   return l;
 }
 
-const char *book_done(const char *key, u32 day, u32 km, u32 cents, u32 due, int oil, int sure)
+const char *book_done(const char *key, u32 day, u32 km, u32 cents, u32 due, int with, int sure)
 {
-  int k = find(key), est = km && !sure && !read_on(day), new_ = km && sure && !read_on(day);
+  int i, k = find(key), est = km && !sure && !read_on(day), new_ = km && sure && !read_on(day);
   record *l;
   if (k < 0) return "There is no such thing.";
   if (!day || day > DAY_MAX || km > KM_MAX || cents > CENTS_MAX || due > DAY_MAX) return "That is not a date or a number.";
   if ((KINDS[k].what & COST) && !cents) return "A cost needs a price.";
   if (due && (due <= day || !(KINDS[k].what & UNTIL))) return "It cannot end before it starts.";
-  if (g_nlog + 2 > LOG_MAX) return "The book is full.";
+  if (g_nlog + 4 > LOG_MAX) return "The book is full.";
   before();
   if (km && sure && read_in(day, km)) return "The odometer does not fit between the others.";
   if (km && !sure && !est) km = km_at(day, day);       /* it was read that day */
   l = put(k, day, km, cents, due, est);
   l->reading = new_ != 0;
-  if (oil && k == SERVICE) put(OIL, day, km, 0, 0, est);
+  if (k == OIL || k == SERVICE) for (i = 0; i < 3; i++) if (with & 1 << i) {      /* done on the same occasion */
+    int o = find(i == 0 ? "oil" : i == 1 ? "cabin" : "air");
+    if (o != k) { put(o, day, km, 0, 0, est); g_item[o].on = 1; }
+  }
   if (KINDS[k].what & TASK) g_item[k].on = 1;
   return kept();
 }

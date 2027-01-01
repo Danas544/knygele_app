@@ -299,7 +299,7 @@ def user():
             o = item("oil"); check("and its reckoned kilometres", o["about"] and o["lkm"] == 85000 and o["leftKm"] == 12550, o)
             g = call("GET", "records", year=2026, today=T); check("all its costs", g["total"] == 29900 and len(g["items"]) == 300, g["total"])
             results.append(None); return
-        s = call("GET", "state", today=T); check("it starts and answers", not s["km"]["known"] and len(s["items"]) == 13, s)
+        s = call("GET", "state", today=T); check("it starts and answers", not s["km"]["known"] and len(s["items"]) == 15, s)
         call("POST", "km", km=87450, day=T); call("POST", "volvo", left=21300, today=T, day=T - 100)
         o = item("oil"); check("the owner's rule on the ARM program: 6 300 km", (o["leftKm"], o["lday"], o["state"]) == (6300, T - 100, "fine"), o)
         call("POST", "km", km=80000, day=T - 200); s = call("GET", "state", today=T + 10); check("the odometer goes on by what is driven", s["km"]["rate"] == 37250 and s["km"]["now"] == 87822, s["km"])
@@ -307,7 +307,7 @@ def user():
         call("POST", "done", k="tpvca", day=T, ct=18450, due=T + 365); call("POST", "done", k="fuel", day=T - 60, ct=6240)
         g = call("GET", "records", year=2026); check("the costs", g["total"] == 39680 and [k["k"] for k in g["kinds"]] == ["tpvca", "oil", "fuel"], g)
         f = os.path.join(os.path.dirname(APP), "data", "book.json"); d = json.load(open(f, encoding="utf-8")); check("kept in its file", len(d["log"]) == 3 and len(d["odo"]) == 2 and not os.path.exists(f + ".tmp"), d)
-        link = named["KnygeleLink"]; n = u32(link); check("the words for the tile", n and n % 2 == 0 and rd(link + 4, 64).split(b"\0")[0].decode("utf-8") == "Tepalai iki 2027-12-30", rd(link, 68))
+        link = named["KnygeleLink"]; n = u32(link); check("the words for the tile", n and n % 2 == 0 and rd(link + 4, 64).split(b"\0")[0].decode("utf-8") == "Vasarinės padangos nuo 2027-04-01", rd(link, 68))
     except Exception: check("no surprise", False, traceback.format_exc())
     results.append(None)
 

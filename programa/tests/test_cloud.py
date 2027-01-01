@@ -35,7 +35,7 @@ c = u.login(hub); check("signed in, and the one with the usual name is taken", c
 check("the first copy is the book, byte for byte", same(u), (u.cloud(), hub.asked)); hub.asked = [a for a in hub.asked if "/repos/" in a[1]]
 check("the repository was asked about first", hub.asked[0] == ("GET", "/repos/" + REPO), hub.asked)
 u.post("done", k="oil", day=T, km=87450, ct=14990); check("a change is sent by itself", same(u)); n = len(hub.asked)
-u.again(); time.sleep(3.6); check("started again with nothing new: nobody is asked", len(hub.asked) == n and u.cloud()["state"] == "ok", hub.asked[n:])
+u.again(); time.sleep(3.6); check("started again with nothing new: looked at, nothing sent", all(m == "GET" for m, _ in hub.asked[n:]) and len(hub.asked) == n + 2 and u.cloud()["state"] == "ok", hub.asked[n:])
 log = open(os.path.join(u.data, "knygele.log"), encoding="utf-8").read(); check("the key is in no log and no answer", KEY not in log and KEY not in json.dumps([u.cloud(), u.get("log"), u.state(T)]))
 hub.swallow = True; u.post("done", k="wash", day=T, ct=1200); u.cloud("failed"); u.post("done", k="wash", day=T, ct=1300); u.post("cloud", do="now")
 check("the answer was lost on the way: it goes on without asking", same(u) and len(hub.history) == 4, (u.cloud(), len(hub.history)))

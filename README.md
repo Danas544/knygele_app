@@ -29,7 +29,7 @@ Kiekvienas naudoja savo GitHub paskyrą ir savo saugyklą, todėl kitų įrašų
 3. Spausk **Prisijungti telefonu**, nuskenuok QR ir GitHub puslapyje įvesk ekrane rodomą kodą.
 4. Nuskenuok dar kartą ir pasirink **Only select repositories** bei tik knygelės saugyklą.
 
-Kopija išsiunčiama po kiekvieno pakeitimo, kai programa atidaryta ir yra internetas. Jei saugykloje jau yra kita knygelė, programa klausia, kurią palikti. Ar saugykla privati, tikrinama prieš kiekvieną siuntimą, į viešą nesiunčiama.
+Kopija išsiunčiama po kiekvieno pakeitimo, kai programa atidaryta ir yra internetas. Jei failą saugykloje pataisysi kompiuteryje, atidaryta programa jį pasiims pati, kai automobilyje nuo paskutinės kopijos nieko nekeista. Jei keista abiejose vietose arba saugykloje yra kita knygelė, programa klausia, kurią palikti. Ar saugykla privati, tikrinama prieš kiekvieną siuntimą, į viešą nesiunčiama.
 
 Leidimas automobilyje laikomas paprastame faile, todėl parduodamas automobilį spausk **Atsijungti** arba panaikink jį [GitHub nustatymuose](https://github.com/settings/installations). Jei programos neatidarysi 6 mėnesius, reikės prisijungti iš naujo.
 

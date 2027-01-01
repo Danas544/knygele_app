@@ -15,10 +15,14 @@ Rectangle {
     property int due: 0                           // chosen; 0: the months below
     property int months: 12
     property bool oil: true
+    property bool filters: k === "oil" || k === "service"      // changed on the same occasion, as often as not
+    property bool cabin: false
+    property bool air: false
+    function kept(what) { var x = app.item(what); return x !== null && x.on }
     property bool hasKm: !cost || k === "repair" || k === "parts"
     property bool busy: false
     Component.onCompleted: {
-        k = app.kind; i = app.item(k); months = i && i.mo ? i.mo : 12
+        k = app.kind; i = app.item(k); months = i && i.mo ? i.mo : 12; cabin = kept("cabin"); air = kept("air")
         if (cost) askPrice()
     }
     function askPrice() { app.pad = { title: "Kiek kainavo?", sub: W.NAMES[k], mode: "money", value: 0, empty: !cost, done: function (v) { cents = v } } }
@@ -26,7 +30,7 @@ Rectangle {
         var q = "done?k=" + k + "&day=" + day + "&ct=" + cents
         if (hasKm) q += "&km=" + (km || reckoned) + "&sure=" + (km ? 1 : 0)
         if (i && i.until) q += "&due=" + (due || W.until(k, day, months))
-        if (k === "service" && oil) q += "&oil=1"
+        if (filters) q += "&with=" + ((k === "service" && oil ? 1 : 0) + (cabin ? 2 : 0) + (air ? 4 : 0))
         busy = true
         app.send(q, function (r) { busy = false; if (r && r.ok) { app.home(); app.say(cost ? "Įrašyta: " + W.NAMES[f.k] + ", " + W.money(f.cents) : "Įrašyta. " + W.NAMES[f.k] + (app.item(f.k).state === "unset" ? "" : ": " + W.first(app.item(f.k)))) } })
     }
@@ -47,6 +51,8 @@ Rectangle {
                 onClicked: app.cal = { title: "Iki kada galioja?", value: f.due || W.until(f.k, f.day, f.months), done: function (d) { f.due = d } } }
             Bar { visible: f.i !== null && f.i.until; width: parent.width; high: 64; names: ["6 mėn.", "Metai", "2 metai"]; tags: ["mo:6", "mo:12", "mo:24"]; chosen: f.due ? -1 : f.months === 6 ? 0 : f.months === 12 ? 1 : f.months === 24 ? 2 : -1; onPicked: { f.due = 0; f.months = [6, 12, 24][which] } }
             Switch_ { objectName: "withoil"; visible: f.k === "service"; icon: "oil"; title: "Kartu pakeisti ir tepalai"; on: f.oil; onFlipped: f.oil = !f.oil }
+            Switch_ { objectName: "withcabin"; visible: f.filters; icon: "cabin"; title: "Kartu salono filtras"; on: f.cabin; onFlipped: f.cabin = !f.cabin }
+            Switch_ { objectName: "withair"; visible: f.filters; icon: "air"; title: "Kartu variklio oro filtras"; on: f.air; onFlipped: f.air = !f.air }
             Item { width: 1; height: 8 }
             Btn { objectName: "save"; width: parent.width; height: 88; kind: "fill"; label: "Įrašyti"; on: !f.busy && (!f.cost || f.cents > 0); onClicked: f.save() }
         }

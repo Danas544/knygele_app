@@ -77,7 +77,7 @@ if part == "b":
     check("a reckoned odometer is called so", s.says("Spėjama rida"), s.texts()); s.tap("job:oil"); check("so are the kilometres of the oil", s.says("apie 89\u00a0915 km"), s.texts())
     s.tap("volvo:tap"); check("the odometer is asked first", s.says("Pirma patikslink ridą")); s.tap("drum:1"); s.type_("92450"); s.tap("pad:ok"); s.wait(0.6); check("then the car's number", s.says("Kiek km iki serviso?"), s.texts()); s.type_("21300"); s.tap("pad:ok"); s.tap("cal:skip"); s.wait(0.5)
     check("the oil of today stays, the service is the car's", w.item("oil", T)["leftKm"] == 15000 and w.item("service", T)["leftKm"] == 21300, (w.item("oil", T), w.item("service", T)))
-    w.post("km", km=92450, day=T); s.tap("back"); s.place(True); s.wait(0.4); nar("half, reckoned")
+    w.post("km", km=92450, day=T); s.tap("back"); s.place(True); s.wait(0.4); nar("half, reckoned"); s.picture("19-puse-spejama")
 if part == "c":
     # costs
     for k, v in (("fuel", "62,4"), ("wash", "12"), ("repair", "340")):
@@ -90,6 +90,8 @@ if part == "c":
     # late and soon
     u.post("km", km=101500, day=T); u.post("item", k="ta", key="due", value=T - 3); s.wait(5.5); check("late is said", s.says("baigėsi") and s.says("Galiojo iki"), s.texts()); check("soon is said", s.says("liko 950 km") and s.find("job:oil").parentItem().property("c").name() == "#f3c25b", s.texts()); s.picture("15-velu"); nar("late")
     s.place(True); s.wait(0.6); check("the half screen has the most urgent", s.says("Techninė apžiūra") and s.find("job:ta") is not None, s.texts()); s.picture("16-puse"); nar("half")
+    asked = []; s.plane.fullScreenAsked.connect(lambda: asked.append(1))
+    s.tap("full"); check("the half screen has the button for the full screen", asked and app.property("page") == "", asked)
     s.tap("add"); check("the half screen asks for the full one", app.property("page") == "Add"); s.tap("back")
     s.place(False); s.tap("tab:Jobs"); s.tap("add"); s.tap("add:brakes"); s.tap("save"); s.wait(0.5); check("done, without an interval: the day is there", s.says("Paskutinį kartą gruodžio") or s.says("Paskutinį kartą"), s.texts()); check("and nothing says that it is not set", not s.says("Stabdžiai: ")); s.wait(0.2); s.picture("17-be-termino"); nar("no interval")
     f = os.path.join(u.data, "book.json"); u.kill(); open(f, "w").write("x"); u.start(); check("a broken book is told", s.until(lambda: s.says("Atkurta ankstesnė kopija"), 9), s.texts()); s.picture("18-sugadinta"); nar("broken"); s.tap("sure:yes"); s.wait(0.4); check("once", app.property("sure") is None and u.state(T)["trouble"] == "")

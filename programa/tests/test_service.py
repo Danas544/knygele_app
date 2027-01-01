@@ -10,7 +10,7 @@ u = Unit(link=True)
 s = u.state(T)
 check("a new book knows no odometer", not s["km"]["known"] and s["km"]["now"] == 0 and s["records"] == 0, s)
 check("the owner's rule for the oil: 15 000 km or a year", [(i["km"], i["mo"]) for i in s["items"] if i["k"] == "oil"] == [(15000, 12)], s)
-check("nothing is due before it is told", all(i["state"] in ("unset", "off") for i in s["items"]) and u.tile() == "", s["items"])
+check("nothing is due before it is told", all(i["state"] in ("unset", "off") for i in s["items"] if i["k"] != "tyres") and "padangos" in u.tile(), s["items"])
 check("no odometer, no number from the car", not u.post("volvo", left=20000, today=T)["ok"])
 
 # the car shows how far it is to its service: it counts down from 30 000, the oil is due at half of that
@@ -40,7 +40,7 @@ check("this year's costs", u.state(T)["spent"] == 14990)
 r = u.get("records", year=0)["items"][0]
 check("a removed record: what was before counts again", u.post("remove", id=r["id"])["ok"] and u.item("oil", T)["leftKm"] == -6000 and u.state(T)["spent"] == 0, u.item("oil", T))
 check("it cannot be removed twice", not u.post("remove", id=r["id"])["ok"])
-u.post("done", k="service", day=T, km=87450, ct=40000, oil=1)
+u.post("done", k="service", day=T, km=87450, ct=40000, **{"with": 1})
 check("a service with the oil: both begin again", u.item("oil", T)["leftKm"] == 15000 and u.item("service", T)["leftKm"] == 30000)
 check("and is paid for once", u.state(T)["spent"] == 40000 and u.state(T)["records"] == 2)
 check("after a recorded service the car's older number is refused", not u.post("volvo", left=9000, today=T)["ok"])

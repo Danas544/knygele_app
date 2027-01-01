@@ -7,7 +7,8 @@
  *
  * Each version of a file has a number there, the SHA-1 that git reckons from its bytes, so it is known without asking
  * whether the book there is the one here. A book there that this app did not put there itself is never written over: the
- * owner says which of the two it is to be. Nothing is sent to a repository that others can read. */
+ * owner says which of the two it is to be - unless nothing was changed here since the two were the same: then the one there,
+ * which somebody put right on a computer, is simply the newer one, and is taken. Nothing is sent to a repository that others can read. */
 #include "app.h"
 #include "platform/platform.h"
 #include "net/net.h"
@@ -47,6 +48,10 @@ static char g_found[44];                              /* the version there that 
 static u32 g_f_records, g_f_km, g_f_day; static int g_f_ok;
 static int g_new;                                     /* the owner begins an empty book and does not want the one there */
 static const char *g_server;
+#define PEEK_MS 600000u                               /* how often the one there is looked at while the app is on the screen */
+static volatile int g_peek = 1, g_fresh;              /* look at it with the next job; a newer one is in book.json.cloud */
+static volatile u32 g_polled; static u32 g_taken_n;   /* the last question of the screen; how many were taken since the start */
+static int g_peeked;                                  /* only the worker: it was looked at */
 
 static void path_of(char *p, const char *file) { st_fmt(p, 340, "%s\\%s", g_data, file); }
 
@@ -274,19 +279,28 @@ static int sync_(void)
 {
   char mine[44] = "";
   u32 n = 0;
-  int state, round;
+  int state, round, same;
   char *book;
   pl_lock(); g_job = g_gen; pl_unlock();
   book = book_bytes(&n);
   if (book) git_sha(mine, book, n);
   if (book_empty()) { pl_free(book); book = 0; }       /* never in the place of one that has something in it */
-  if (book && st_eq(mine, g_sha)) { pl_free(book); return OK_; }
+  same = book && st_eq(mine, g_sha);
+  g_peeked = 1;
+  if (same && !g_peek) { pl_free(book); return OK_; }
   if (!book && g_new) return WAIT;
   state = OK_;
   if (g_refresh[0] && pl_unix() + 300 >= g_until) state = renew();
   if (state == OK_) {
     state = private_();                                /* each time: it may have been opened to all since */
     if (state == BADKEY && g_refresh[0] && (state = renew()) == OK_) state = private_();
+  }
+  if (same) {                                          /* nothing to send: only whether it was changed there */
+    pl_free(book);
+    if (state == OK_) state = compare(mine);
+    if (state == FAILED || state == CLOCK) { g_peeked = 0; return OK_; }      /* the copy is as good as it was */
+    if (state == FOUND && g_f_ok) { pl_lock(); if (g_gen == g_job) g_fresh = 1; pl_unlock(); return OK_; }
+    return state == -1 || state == -2 ? OK_ : state;
   }
   if (state != OK_) { pl_free(book); return state; }
   for (round = 0, state = FAILED; round < 2; round++) {
@@ -415,7 +429,7 @@ static void sign_step(void)
 
 static void worker(void *arg)
 {
-  u32 seen = 0, at = 0, wait = 0;
+  u32 seen = 0, at = 0, wait = 0, looked = 0, pause = PEEK_MS;
   int due = 1;
   (void)arg;
   for (;; pl_sleep(200)) {
@@ -429,11 +443,14 @@ static void worker(void *arg)
       pl_lock(); if (!left()) g_next = pl_ticks() + g_every; pl_unlock();
     }
     if (g_again) { g_again = 0; due = 1; wait = 0; }
-    if (!due || !g_on || !g_key[0] || g_state == FOUND || pl_ticks() - at < wait || !permit_view()) continue;
+    if (!due && g_state == OK_ && pl_ticks() - looked > pause && pl_ticks() - g_polled < 10000u) { g_peek = 1; due = 1; wait = 0; }
+    if (!due || !g_on || !g_key[0] || g_fresh || g_state == FOUND || pl_ticks() - at < wait || !permit_view()) continue;
     g_busy = 1;
     r = pl_allow_out(1);                               /* the rules are for the whole unit: only for as long as it takes */
     if (r) pl_log("going online for the copy is not allowed: %x", (u32)r);
     r = sync_();
+    if (g_peek || r != OK_) { looked = pl_ticks(); pause = g_peeked ? PEEK_MS : 60000u; }
+    g_peek = 0;
     pl_allow_out(0);
     permit_release();                                  /* after every job, as Homebrew does */
     pl_lock();
@@ -448,12 +465,31 @@ static void worker(void *arg)
 /* ---- for the screen --------------------------------------------------------------------------------- */
 void cloud_json(st_buf *b, int look)
 {
-  if (look) g_looked = pl_ticks();
+  g_polled = pl_ticks();
+  if (look) g_looked = g_polled;
   pl_lock();
-  sb_fmt(b, "{\"state\":\"%s\",\"busy\":%s,\"sign\":%u,\"code\":\"%s\",\"why\":\"%s\",\"app\":\"" GITHUB_APP "\",\"at\":%u,\"repo\":", STATE[g_state], g_busy ? "true" : "false", (u32)g_sign, g_code, g_why, g_at);
+  sb_fmt(b, "{\"state\":\"%s\",\"busy\":%s,\"sign\":%u,\"code\":\"%s\",\"why\":\"%s\",\"app\":\"" GITHUB_APP "\",\"taken\":%u,\"at\":%u,\"repo\":", STATE[g_state], g_busy ? "true" : "false", (u32)g_sign, g_code, g_why, g_taken_n, g_at);
   sb_json(b, g_repo);
   sb_fmt(b, ",\"empty\":%s,\"found\":{\"ok\":%s,\"records\":%u,\"km\":%u,\"day\":%u}}", book_empty() ? "true" : "false", g_f_ok ? "true" : "false", g_f_records, g_f_km, g_f_day);
   pl_unlock();
+}
+
+void cloud_take(void)
+{
+  char mine[44] = "", p[340], *book;
+  const char *e = "changed here meanwhile";
+  u32 n = 0;
+  if (!g_fresh) return;
+  book = book_bytes(&n);
+  if (book) git_sha(mine, book, n);
+  pl_free(book);
+  if (mine[0] && st_eq(mine, g_sha)) e = book_restore(0);      /* the one that goes is there as well, among the older ones */
+  pl_lock();
+  if (!e) { st_copy(g_sha, sizeof g_sha, g_found); g_at = pl_unix(); keep(); g_taken_n++; changed(); }
+  g_fresh = 0;
+  pl_unlock();
+  path_of(p, "book.json.cloud"); pl_delete(p);
+  pl_log("copy: a newer book from there: %s", e ? e : "taken");
 }
 
 const char *cloud_do(const char *what)
@@ -480,7 +516,7 @@ const char *cloud_do(const char *what)
   }
   else if (st_eq(what, "restore") || st_eq(what, "keep")) {
     if (g_state != FOUND) return "There is nothing to choose.";
-    if (what[0] == 'r') e = book_restore(); else g_new = book_empty();
+    if (what[0] == 'r') e = book_restore(1); else g_new = book_empty();
     if (e) return e;
     pl_lock(); st_copy(g_sha, sizeof g_sha, g_found); keep(); rest(); changed(); pl_unlock();
     path_of(p, "book.json.cloud"); pl_delete(p);

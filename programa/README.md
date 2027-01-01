@@ -2,7 +2,7 @@
 
 Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.2), su Volvo nesusijusi. Internetą naudoja tik įrašų kopijai ir tik prisijungus prie savo GitHub, automobilio signalų neskaito ir nesiunčia.
 
-**Automobilyje dar nebandyta.** Bandyta kompiuteryje ir ARM emuliatoriuje.
+Viename automobilyje (XC60 T8, IHU 3.2) veikė 0.4.0. Naujesnė bandyta tik kompiuteryje ir ARM emuliatoriuje.
 
 ## Kaip ji skaičiuoja
 
@@ -10,6 +10,9 @@ Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada kei
 - **Tepalai.** Kas 15 000 km arba kas metus, kas ateis pirmiau. Galima keisti.
 - **Kiek rodo automobilis.** Jis skaičiuoja nuo 30 000 km. Įrašius, kiek rodo iki serviso, tepalams lieka 15 000 km mažiau: rodo 21 300, tepalams liko 6 300.
 - **Techninė apžiūra** siūloma kas 2 metus, **draudimas** – metams, tiksli diena parenkama kalendoriuje.
+- **Padangos.** Nieko vesti nereikia: vasarinės nuo balandžio 1 d., žieminės iki lapkričio 10 d. ([KET draudžia vasarines nuo lapkričio 10 d. iki kovo 31 d.](https://www.wheelstreet.lt/straipsniai/ziemines-padangos-kada-privalomos)). Kol nepažymėta kitaip, laikoma, kad uždėtos tinkamos.
+- **Filtrai.** Registruojant tepalus ar servisą, kartu galima pažymėti salono ir oro filtrus.
+- Ekrane minimi filtrų, žvakių, skysčio ir diržo terminai yra iš [Volvo JAV lentelės įkraunamiems hibridams, 2025 m.](https://www.volvocars.com/us/l/factory-scheduled-maintenance/), mylios suapvalintos į kilometrus. Kitų metų automobiliui jie gali skirtis, todėl patys neįjungiami. Dėl greičių dėžės žr. [Volvo aprašymą](https://www.volvocars.com/mt/support/car/s60/20w17/article/b0804d54c7fc096bc0a81f6f065ad63e/a5b5890fc7fcab10c0a81f6f75501c43/b51abbf67feb476ec0a8015139ecc710).
 - Kitiems darbams intervalo programa nespėja: jį nurodo savininkas pagal serviso knygelę.
 - Ji nieko neprimena, kol neatidaryta.
 
@@ -22,6 +25,7 @@ pip install ziglang PySide6-Essentials pillow pefile unicorn
 python build.py host                 paslauga kompiuteriui
 python tools/preview.py              langas; --fresh pradeda nuo tuščios knygelės
 python tests/test_service.py         skaičiavimai
+python tests/test_turn.py            padangos pagal sezoną, filtrai kartu, internete pataisyti įrašai
 python tests/test_screens.py         ekranai, valdomi palietimais
 python tests/test_cloud.py           kopija internete su netikru GitHub
 python tests/test_cloud_screens.py   jos ekranai

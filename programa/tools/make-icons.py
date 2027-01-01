@@ -39,6 +39,8 @@ def drawn(what, n=64):
         for k in range(5): line((12 + 1.2 * math.sin(k * 1.2566), 12 - 1.2 * math.cos(k * 1.2566)), (12 + 6.4 * math.sin(k * 1.2566), 12 - 6.4 * math.cos(k * 1.2566)), t=1.3)
     if what == "brakes": ring(12, 12, 9.6); ring(12, 12, 3.2); [dot(12 + 6.2 * math.sin(k * 1.0472), 12 - 6.2 * math.cos(k * 1.0472), .9) for k in range(6)]; box(15.5, 1.5, 23, 11, 1.6)
     if what == "fluid": drop(9.6, 11.6, .96); line((19.4, 5), (19.4, 13)); dot(19.4, 17.6, 1.4)
+    if what == "erad": drop(8.4, 11.6, .96); d.polygon(at((19.6, 3.4), (14.6, 12.6), (18, 12.6), (17, 20.6), (22.8, 10.4), (19.2, 10.4)), fill=W)
+    if what == "gearbox": [(line((x, 6), (x, 18)), dot(x, 5, 2.1), dot(x, 19, 2.1)) for x in (5, 12)]; line((19, 6), (19, 12)); dot(19, 5, 2.1); line((5, 12), (19, 12))
     if what == "cabin":
         for k in range(3):
             y = 6 + 6 * k; d.line([(x * u, (y + 1.7 * math.sin((x - 3) / 18 * 4 * math.pi)) * u) for x in [3 + i * .25 for i in range(73)]], fill=W, width=w)
@@ -80,7 +82,7 @@ def app_icon(canvas, size):
     return out
 
 
-KINDS = "oil service ta tpvca kasko tyres brakes fluid cabin air plugs belt battery repair parts wash fuel parking tax other".split()
+KINDS = "oil service ta tpvca kasko tyres erad gearbox brakes fluid cabin air plugs belt battery repair parts wash fuel parking tax other".split()
 for name in KINDS + "jobs costs add check calendar chevron_left chevron_right bin".split():
     drawn(name).save(os.path.join(HERE, "qml", "icons", name + ".png"), optimize=True)
 for name, (canvas, size) in SIZES.items():

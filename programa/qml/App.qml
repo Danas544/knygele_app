@@ -100,6 +100,7 @@ Item {
     function cloudAsk() {
         request("GET", "cloud?look=" + (page === "Cloud" ? 1 : 0), function (c) {
             if (!c) return
+            if (cloud && c.taken > cloud.taken) say("Įrašai atnaujinti iš interneto")
             if (JSON.stringify(c) !== JSON.stringify(cloud)) cloud = c
             if (c.state === "found" && !told && !tile && page === "" && !pad && !cal && !sure) { told = true; open("Cloud") }
         })
