@@ -4,6 +4,7 @@
 #include "link.h"
 
 #define APP_ID "0x000000C8"
+#define FUEL_ID "0x000000C7"                          /* Kuras LT, whose fills are taken over */
 #define API_PORT 47200
 
 extern char g_app[300], g_data[300];                  /* the app's folder and the one for its data, without a \ at the end */
@@ -24,6 +25,7 @@ const char *book_done(const char *kind, u32 day, u32 km, u32 cents, u32 due, int
 const char *book_item(const char *kind, const char *key, u32 value);
 const char *book_volvo(u32 left, u32 today, u32 day);      /* what the car shows until its service; day: when the last one was, 0: not known */
 const char *book_remove(u32 id);
+void book_fills(void);                                /* takes over what was filled up in Kuras LT */
 u32 book_stamp(void);                                 /* another number after each change */
 int book_empty(void);                                 /* nothing was ever written down */
 int book_begun(void);                                 /* it is not the book of the last time: a new one, or an older copy */

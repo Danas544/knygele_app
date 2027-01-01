@@ -128,7 +128,7 @@ z.post("done", k="cabin", day=T + 4000, km=0); z.post("done", k="cabin", day=T, 
 s = z.state(100); check("the clock turned back: nothing is lost or wild", s["km"]["now"] == 92450 and s["km"]["known"] and s["records"] == 3, s["km"])
 
 z.post("km", km=99999, day=T + 300); s = z.state(T)["km"]; check("a reading of a day to come does not count today", s["now"] == 92450 and s["rate"] < 90000, s)
-check("and gives way to a right one", not z.post("km", km=100100, day=T + 1)["ok"] and z.post("km", km=100100, day=T + 1, force=1)["ok"] and z.state(T + 1)["km"]["last"] == 100100)
+check("and gives way to a right one", z.post("km", km=100100, day=T + 1)["ok"] and z.state(T + 1)["km"]["last"] == 100100)
 
 # much of it
 q = Unit(); q.post("km", km=1000, day=T - 900)

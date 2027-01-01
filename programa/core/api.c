@@ -70,7 +70,7 @@ static void log_json(st_buf *b)
 /* 1: b holds the answer */
 static int get(const char *path, const char *q, st_buf *b)
 {
-  if (st_eq(path, "/api/state")) book_state_json(b, (u32)number(q, "today", 0));
+  if (st_eq(path, "/api/state")) { book_fills(); book_state_json(b, (u32)number(q, "today", 0)); }
   else if (st_eq(path, "/api/records")) book_records_json(b, (u32)number(q, "year", 0), (u32)number(q, "today", (int)(pl_unix() / 86400)));
   else if (st_eq(path, "/api/at")) book_at_json(b, (u32)number(q, "day", 0), (u32)number(q, "today", 0));
   else if (st_eq(path, "/api/cloud")) cloud_json(b, number(q, "look", 0) == 1);

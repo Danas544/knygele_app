@@ -18,6 +18,7 @@ function addMonths(day, n) { var d = date(day), m = d.getUTCMonth() + n, last = 
 function long_(day, now) { var d = date(day); return (d.getUTCFullYear() !== date(now).getUTCFullYear() ? d.getUTCFullYear() + " m. " : "") + OF[d.getUTCMonth()] + " " + d.getUTCDate() + " d." }
 
 function km(n) { var s = "" + Math.abs(n), out = ""; while (s.length > 3) { out = "\u00a0" + s.substr(s.length - 3) + out; s = s.substr(0, s.length - 3) } return (n < 0 ? "\u2212" : "") + s + out }
+function tenths(n) { return Math.floor(n / 10) + "," + n % 10 }
 function money(cents) { var c = cents % 100; return km(Math.floor(cents / 100)) + "," + (c < 10 ? "0" : "") + c + "\u00a0€" }
 function span(days, guess) { return days < 100 ? (guess ? "apie " : "") + days + "\u00a0d." : days < 700 ? "apie " + Math.round(days / 30.44) + "\u00a0mėn." : "apie " + (days / 365.25).toFixed(1).replace(".", ",") + "\u00a0m." }
 function every(i) {

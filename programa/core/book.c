@@ -22,19 +22,22 @@ enum { OIL, SERVICE };
 
 #define ODO_MAX 400
 #define LOG_MAX 4000
+#define ML_MAX 300000u
 typedef struct { u32 day, km; } reading;
 typedef struct { u32 on, km, months, lkm, lday, guess, due; } item;      /* lkm, lday: the last time, as set up by hand; guess: BY_CAR, DAY_TOO: taken from what the car shows, and its day reckoned as well */
 enum { BY_CAR = 1, DAY_TOO };
-typedef struct { u32 id, day, km, cents, due; u8 k, est, reading; } record;      /* est: the km were only reckoned, and are again whenever a reading comes; reading: it brought one of the odometer */
+typedef struct { u32 id, day, km, cents, due, ml, saved, typed; u8 k, est, reading, full; } record;      /* typed: the odometer as typed at a fill, which does not fit what is known: kept and shown, and taken as soon as it does; est: the km were only reckoned, and are again whenever a reading comes; reading: it brought one of the odometer */
 static reading g_odo[ODO_MAX];
 static record g_log[LOG_MAX];
 static item g_item[N_KINDS];
 static u32 g_nodo, g_nlog, g_next = 1, g_year = 15000, g_stamp = 1;
+static u32 g_taken;                                    /* the newest fill that was taken over from Kuras LT */
+static u32 g_series;                                   /* and of which list: another one, begun anew there, counts from its own start */
 static u32 g_asked;                                    /* the question about the car's own number was answered or left out */
 static int g_begun, g_unsaved;                         /* not the book of the last time: begun anew, or an older one; read from elsewhere and not in its place yet */
 static int g_trouble;                                  /* COPY, LOST: what became of a book that could not be read, until the owner has seen it */
 enum { COPY = 1, LOST };
-static struct { reading odo[ODO_MAX]; record log[LOG_MAX]; item items[N_KINDS]; u32 nodo, nlog, next, year, asked; } g_was;      /* before a change: back to it when that cannot be written */
+static struct { reading odo[ODO_MAX]; record log[LOG_MAX]; item items[N_KINDS]; u32 nodo, nlog, next, year, asked, taken, series; } g_was;      /* before a change: back to it when that cannot be written */
 
 /* ---- days (Howard Hinnant's reckoning) ------------------------------------------------------------- */
 u32 day_of(int y, int m, int d)
@@ -66,7 +69,7 @@ static void defaults(void)
 {
   int i;
   for (i = 0; i < N_KINDS; i++) { memset(&g_item[i], 0, sizeof g_item[i]); g_item[i].on = KINDS[i].on; g_item[i].km = KINDS[i].km; g_item[i].months = KINDS[i].months; }
-  g_nodo = g_nlog = 0; g_next = 1; g_year = 15000; g_asked = 0;
+  g_nodo = g_nlog = 0; g_next = 1; g_year = 15000; g_asked = 0; g_taken = g_series = 0;
 }
 
 static void name(char *out, const char *end) { st_fmt(out, 340, "%s\\book.json%s", g_data, end); }
@@ -79,7 +82,7 @@ static int save(void)
   st_buf b;
   u32 i; int k, bad;
   sb_init(&b);
-  sb_fmt(&b, "{\"v\":1,\"next\":%u,\"year\":%u,\"asked\":%u,\"odo\":[", g_next, g_year, g_asked);
+  sb_fmt(&b, "{\"v\":1,\"next\":%u,\"year\":%u,\"asked\":%u,\"taken\":%u,\"series\":%u,\"odo\":[", g_next, g_year, g_asked, g_taken, g_series);
   for (i = 0; i < g_nodo; i++) sb_fmt(&b, "%s{\"d\":%u,\"km\":%u}", i ? "," : "", g_odo[i].day, g_odo[i].km);
   sb_str(&b, "],\n\"items\":[");
   for (k = 0; k < N_KINDS; k++) if (KINDS[k].what & TASK) {
@@ -87,7 +90,7 @@ static int save(void)
     sb_fmt(&b, "%s{\"k\":\"%s\",\"on\":%u,\"km\":%u,\"mo\":%u,\"lkm\":%u,\"ld\":%u,\"g\":%u,\"due\":%u}", k ? ",\n" : "", KINDS[k].key, t2->on, t2->km, t2->months, t2->lkm, t2->lday, t2->guess, t2->due);
   }
   sb_str(&b, "],\n\"log\":[");
-  for (i = 0; i < g_nlog; i++) sb_fmt(&b, "%s{\"id\":%u,\"k\":\"%s\",\"d\":%u,\"km\":%u,\"ct\":%u,\"due\":%u,\"e\":%u,\"r\":%u}", i ? ",\n" : "", g_log[i].id, KINDS[g_log[i].k].key, g_log[i].day, g_log[i].km, g_log[i].cents, g_log[i].due, (u32)g_log[i].est, (u32)g_log[i].reading);
+  for (i = 0; i < g_nlog; i++) sb_fmt(&b, "%s{\"id\":%u,\"k\":\"%s\",\"d\":%u,\"km\":%u,\"ct\":%u,\"due\":%u,\"e\":%u,\"r\":%u,\"ml\":%u,\"sv\":%u,\"f\":%u,\"t\":%u}", i ? ",\n" : "", g_log[i].id, KINDS[g_log[i].k].key, g_log[i].day, g_log[i].km, g_log[i].cents, g_log[i].due, (u32)g_log[i].est, (u32)g_log[i].reading, g_log[i].ml, g_log[i].saved, (u32)g_log[i].full, g_log[i].typed);
   sb_str(&b, "]}");
   name(p, ""); name(t, ".new"); name(o, ".bak");
   pl_lock();                                           /* cloud.c reads it meanwhile */
@@ -118,6 +121,7 @@ static int load(const char *end)
   defaults();
   g_year = js_num(r, "year", 0); if (g_year < 1000 || g_year > 200000) g_year = 15000;
   g_asked = js_num(r, "asked", 0) == 1;
+  g_taken = js_num(r, "taken", 0); g_series = js_num(r, "series", 0);
   e = js_get(r, "odo");
   for (e = e ? e->child : 0; e && g_nodo < ODO_MAX; e = e->next) { g_odo[g_nodo].day = upto(js_num(e, "d", 0), DAY_MAX); g_odo[g_nodo].km = upto(js_num(e, "km", 0), KM_MAX); if (g_odo[g_nodo].day && g_odo[g_nodo].km && (!g_nodo || (g_odo[g_nodo].day > g_odo[g_nodo - 1].day && g_odo[g_nodo].km >= g_odo[g_nodo - 1].km))) g_nodo++; }
   e = js_get(r, "items");
@@ -128,7 +132,7 @@ static int load(const char *end)
   }
   for (e = js_get(r, "log")->child; e && g_nlog < LOG_MAX; e = e->next) if ((k = find(js_str(e, "k", ""))) >= 0) {
     record *l = &g_log[g_nlog];
-    l->k = (u8)k; l->id = js_num(e, "id", 0); l->day = upto(js_num(e, "d", 0), DAY_MAX); l->km = upto(js_num(e, "km", 0), KM_MAX); l->cents = upto(js_num(e, "ct", 0), CENTS_MAX); l->due = upto(js_num(e, "due", 0), DAY_MAX); l->est = js_num(e, "e", 0) == 1; l->reading = js_num(e, "r", 0) == 1;
+    l->k = (u8)k; l->id = js_num(e, "id", 0); l->day = upto(js_num(e, "d", 0), DAY_MAX); l->km = upto(js_num(e, "km", 0), KM_MAX); l->cents = upto(js_num(e, "ct", 0), CENTS_MAX); l->due = upto(js_num(e, "due", 0), DAY_MAX); l->est = js_num(e, "e", 0) == 1; l->reading = js_num(e, "r", 0) == 1; l->ml = upto(js_num(e, "ml", 0), ML_MAX); l->saved = upto(js_num(e, "sv", 0), CENTS_MAX); l->full = js_num(e, "f", 0) == 1; l->typed = l->est ? upto(js_num(e, "t", 0), KM_MAX) : 0;
     if (l->day) { g_nlog++; if (l->id >= g_next) g_next = l->id + 1; }
   }
   if (js_num(r, "next", 1) > g_next) g_next = js_num(r, "next", 1);
@@ -165,7 +169,7 @@ void book_seen(void) { g_trouble = 0; }
 static void before(void)
 {
   memcpy(g_was.odo, g_odo, sizeof g_odo); memcpy(g_was.log, g_log, sizeof g_log); memcpy(g_was.items, g_item, sizeof g_item);
-  g_was.nodo = g_nodo; g_was.nlog = g_nlog; g_was.next = g_next; g_was.year = g_year; g_was.asked = g_asked;
+  g_was.nodo = g_nodo; g_was.nlog = g_nlog; g_was.next = g_next; g_was.year = g_year; g_was.asked = g_asked; g_was.taken = g_taken; g_was.series = g_series;
 }
 
 /* what was changed since before() is written, or it did not happen */
@@ -174,7 +178,7 @@ static const char *kept(void)
   __atomic_add_fetch(&g_stamp, 1, __ATOMIC_RELEASE);
   if (!save()) return 0;
   memcpy(g_odo, g_was.odo, sizeof g_odo); memcpy(g_log, g_was.log, sizeof g_log); memcpy(g_item, g_was.items, sizeof g_item);
-  g_nodo = g_was.nodo; g_nlog = g_was.nlog; g_next = g_was.next; g_year = g_was.year; g_asked = g_was.asked;
+  g_nodo = g_was.nodo; g_nlog = g_was.nlog; g_next = g_was.next; g_year = g_was.year; g_asked = g_was.asked; g_taken = g_was.taken; g_series = g_was.series;
   return "The book cannot be written.";
 }
 
@@ -241,7 +245,9 @@ void book_at_json(st_buf *b, u32 day, u32 today) { sb_fmt(b, "{\"km\":%u}", km_a
 /* 0: it fits between the others and is kept */
 static int read_in(u32 day, u32 km)
 {
-  u32 i = g_nodo, j;
+  u32 i, j, now = pl_unix() / 86400 + 1;
+  if (day <= now) while (g_nodo && g_odo[g_nodo - 1].day > now && g_odo[g_nodo - 1].km < km) g_nodo--;      /* read while the clock was ahead: it must not stand in the way until that day comes */
+  i = g_nodo;
   while (i && g_odo[i - 1].day > day) i--;
   if (i && g_odo[i - 1].day == day) {                  /* the same day again: the newer word, as long as it fits */
     if ((i > 1 && g_odo[i - 2].km > km) || (i < g_nodo && g_odo[i].km < km)) return 1;
@@ -254,6 +260,27 @@ static int read_in(u32 day, u32 km)
   return 0;
 }
 
+/* The odometer as typed at a fill. It is taken when it is near what the car must have by then: 1 500 km, and 300 more for each day since
+ * the nearest reading, but never more than 8 000, as one wrong figure is 10 000. Else the record keeps it beside the reckoned one. */
+static void fit(record *l)
+{
+  u32 i, now = pl_unix() / 86400 + 1, gap = 400, off, at, before_ = 0, same = 0;
+  if (!l->typed || !l->est || l->day > now || !g_nodo) return;
+  for (i = 0; i < g_nodo; i++) {
+    off = g_odo[i].day > l->day ? g_odo[i].day - l->day : l->day - g_odo[i].day;
+    if (off < gap) gap = off;
+    if (g_odo[i].day < l->day) before_ = g_odo[i].km; else if (g_odo[i].day == l->day) same = g_odo[i].km;
+  }
+  at = km_at(l->day, now);
+  off = at > l->typed ? at - l->typed : l->typed - at;
+  if (off > 8000 || off > 1500 + 300 * gap) return;
+  if (same >= l->typed) { if (l->typed < before_) return; }                    /* read later that day: that one stays */
+  else if (read_in(l->day, l->typed)) return;
+  else l->reading = !same;
+  l->km = l->typed; l->typed = 0; l->est = 0;
+}
+static void fit_all(void) { u32 i; for (i = 0; i < g_nlog; i++) fit(&g_log[i]); }
+
 const char *book_km(u32 km, u32 day, int force)
 {
   u32 i, n = 0;
@@ -261,6 +288,7 @@ const char *book_km(u32 km, u32 day, int force)
   before();
   if (force) { for (i = 0; i < g_nodo; i++) if (g_odo[i].day < day && g_odo[i].km <= km) g_odo[n++] = g_odo[i]; g_nodo = n; }
   if (read_in(day, km)) return "The odometer was higher before.";
+  fit_all();
   return kept();
 }
 
@@ -321,6 +349,33 @@ static void tile(int k, const outlook *o)              /* the most urgent, for t
   LINK_STORE(g_link->tile_seq, s + 1);
 }
 
+/* share.json: what is due and what was really burnt, for Skydelis (0x00000072), which shows it behind the wheel and only reads it */
+static u32 stretch(const record *to, u32 *ml);
+static int goes_before(const record *a, const record *b);
+static void share(const outlook *o, u32 today)
+{
+  static u32 stamp, day;
+  char p[340];
+  st_buf b;
+  const record *at = 0;
+  u32 i; int n = 0;
+  if (stamp == g_stamp && day == today) return;
+  sb_init(&b);
+  sb_fmt(&b, "{\"v\":1,\"day\":%u,\"rate\":%u,\"oil\":%d,\"oilKm\":%d,\"oilDue\":%u,\"oilUsed\":%u,\"ta\":%u,\"ins\":%u", today, rate(today), o[OIL].state <= FINE && o[OIL].by_km, o[OIL].left_km, o[OIL].state <= FINE && o[OIL].by_day ? o[OIL].due : 0, o[OIL].used,
+         o[find("ta")].state <= FINE ? o[find("ta")].due : 0, o[find("tpvca")].state <= FINE ? o[find("tpvca")].due : 0);
+  while (n < 8) {                                      /* the newest first */
+    const record *next = 0; u32 ml, far;
+    for (i = 0; i < g_nlog; i++) if (g_log[i].ml && (!at || goes_before(&g_log[i], at)) && (!next || goes_before(next, &g_log[i]))) next = &g_log[i];
+    if (!next) break;
+    at = next; far = stretch(at, &ml);
+    if (far) sb_fmt(&b, ",\"use%d\":%u", n++, (ml + far / 2) / far);
+  }
+  sb_str(&b, "}\n");
+  st_fmt(p, sizeof p, "%s\\share.json", g_data);
+  if (!b.failed && !pl_write_all(p, b.p, b.len)) { stamp = g_stamp; day = today; }
+  sb_free(&b);
+}
+
 void book_state_json(st_buf *b, u32 today)
 {
   static const char *const STATE[] = { "over", "soon", "fine", "unset", "off" };
@@ -351,11 +406,32 @@ void book_state_json(st_buf *b, u32 today)
            a->by_km ? "true" : "false", a->left_km, a->by_day ? "true" : "false", a->left_days, a->days, a->used);
   }
   sb_str(b, "]}");
+  share(o, today);
   tile(n && o[order[0]].state <= FINE ? order[0] : -1, &o[order[0]]);
+}
+
+/* What it really burns: from one full tank to the next, both with the odometer read, all that went in since the first. A fill
+ * without litres in between says nothing was known of it, and the count begins anew. 0: this record ends no such stretch. */
+static int goes_before(const record *a, const record *b) { return a->day != b->day ? a->day < b->day : a->id < b->id; }
+static u32 stretch(const record *to, u32 *ml)
+{
+  const record *at = to;
+  u32 i;
+  *ml = 0;
+  if (KINDS[to->k].what != COST || !st_eq(KINDS[to->k].key, "fuel") || !to->ml || !to->full || to->est || !to->km) return 0;
+  for (;;) {
+    const record *p = 0;
+    *ml += at->ml;
+    for (i = 0; i < g_nlog; i++) if (g_log[i].k == to->k && goes_before(&g_log[i], at) && (!p || goes_before(p, &g_log[i]))) p = &g_log[i];
+    if (!p || !p->ml) return 0;
+    if (p->full && !p->est && p->km) return to->km > p->km ? to->km - p->km : 0;
+    at = p;
+  }
 }
 
 void book_records_json(st_buf *b, u32 year, u32 today)
 {
+  u32 used = 0, over = 0, saved = 0;
   u32 i, j, total = 0, months[12], sums[N_KINDS], counts[N_KINDS], from, to, first = 0, last = 0;
   int y, m, d, n = 0, k;
   memset(months, 0, sizeof months); memset(sums, 0, sizeof sums); memset(counts, 0, sizeof counts);
@@ -369,12 +445,15 @@ void book_records_json(st_buf *b, u32 year, u32 today)
     if (!next) break;
     for (i = g_nlog; i-- > 0; ) if (g_log[i].day == next) {
       const record *l = &g_log[i];
+      u32 ml, far = stretch(l, &ml);
+      if (far) { used += ml; over += far; }
+      saved += l->saved;
       day_split(l->day, &y, &m, &d); months[m - 1] += l->cents; sums[l->k] += l->cents; counts[l->k]++; total += l->cents;
-      sb_fmt(b, "%s{\"id\":%u,\"k\":\"%s\",\"day\":%u,\"km\":%u,\"about\":%s,\"ct\":%u}", n++ ? "," : "", l->id, KINDS[l->k].key, l->day, l->est && l->km ? km_at(l->day, today) : l->km, l->est ? "true" : "false", l->cents);
+      sb_fmt(b, "%s{\"id\":%u,\"k\":\"%s\",\"day\":%u,\"km\":%u,\"about\":%s,\"ct\":%u,\"ml\":%u,\"typed\":%u,\"use\":%u}", n++ ? "," : "", l->id, KINDS[l->k].key, l->day, l->est && l->km ? km_at(l->day, today) : l->km, l->est ? "true" : "false", l->cents, l->ml, l->typed, far ? (ml + far / 2) / far : 0);
     }
     j = next - 1;
   }
-  sb_fmt(b, "],\"total\":%u,\"months\":[", total);
+  sb_fmt(b, "],\"total\":%u,\"use\":%u,\"over\":%u,\"saved\":%u,\"months\":[", total, over ? (used + over / 2) / over : 0, over, saved);
   for (i = 0; i < 12; i++) sb_fmt(b, "%s%u", i ? "," : "", months[i]);
   sb_str(b, "],\"kinds\":[");
   for (n = 0; ; ) {                                    /* the dearest first */
@@ -481,6 +560,51 @@ const char *book_volvo(u32 left, u32 today, u32 day)
   return kept();
 }
 
+/* The fills that Kuras LT wrote down in its own folder: each is taken once, also when its record is removed here later. Nothing
+ * is taken before the book has its first reading, as it may yet be replaced by the copy online. */
+void book_fills(void)
+{
+  char p[340], *text;
+  static u32 seen_len, seen_sum;
+  u32 i, cut = 0, n = 0, sum = 5381, taken = 0, last = g_taken, series; int k = find("fuel");
+  js_arena a;
+  js_node *r, *e;
+  if (!g_nodo) return;
+  for (i = 0; g_data[i]; i++) if (g_data[i] == '\\') { cut = n; n = i; }
+  st_copy(p, cut + 1 < sizeof p ? cut + 1 : sizeof p, g_data);
+  st_cat(p, sizeof p, "\\" FUEL_ID "\\data\\fills.json");
+  if (!pl_exists(p)) return;
+  n = 0;
+  if (!(text = pl_read_all(p, &n, 262144))) return;
+  for (i = 0; i < n; i++) sum = sum * 33 + (u8)text[i];
+  sum += g_taken;                                      /* another book, from the copy: look again */
+  if (n == seen_len && sum == seen_sum) { pl_free(text); return; }
+  memset(&a, 0, sizeof a);
+  r = js_parse(text, n, &a);
+  e = r ? js_get(r, "fills") : 0;
+  if (e) {
+    before();
+    series = js_num(r, "series", 0);
+    if (series != g_series) { g_series = series; g_taken = 0; }
+    for (e = e->child; e; e = e->next) {
+      u32 id = js_num(e, "id", 0), day = js_num(e, "d", 0), ml = js_num(e, "ml", 0), ct = js_num(e, "ct", 0), km = js_num(e, "km", 0);
+      record *l;
+      if (id <= g_taken) continue;
+      if (g_nlog + 2 > LOG_MAX) break;
+      g_taken = id;
+      if (!day || day > DAY_MAX || !ml || ml > ML_MAX || !ct || ct > CENTS_MAX) continue;
+      l = put(k, day, km_at(day, day), ct, 0, 1);
+      l->typed = upto(km, KM_MAX); fit(l);
+      l->ml = ml; l->full = js_num(e, "f", 0) == 1; l->saved = upto(js_num(e, "sv", 0), CENTS_MAX);
+      taken++;
+    }
+    if ((g_taken != last || g_series != g_was.series) && kept()) pl_log("the fills could not be taken over");      /* again with the next one, or at the next start */
+    else if (taken) pl_log("%u fills taken over from Kuras LT", taken);
+  } else pl_log("the fills of Kuras LT cannot be read");
+  seen_len = n; seen_sum = sum - last + g_taken;
+  js_free(&a); pl_free(text);
+}
+
 const char *book_remove(u32 id)
 {
   u32 i, j, n = 0;
@@ -495,5 +619,6 @@ const char *book_remove(u32 id)
   }
   if (n == g_nlog) return "There is no such record.";
   g_nlog = n;
+  fit_all();                                           /* what did not fit beside a slip may do so now */
   return kept();
 }

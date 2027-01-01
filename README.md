@@ -10,6 +10,7 @@ Nuotraukos iš kompiuterio, skaičiai bandomieji.
 
 - Tepalai skaičiuojami kas 15 000 km arba kas metus, kas ateis pirmiau. Automobilis pats skaičiuoja nuo 30 000 km, todėl užtenka įrašyti, kiek jis rodo iki serviso: rodo 21 300, tepalams liko 6 300.
 - Ridos „Sensus“ savo programoms neduoda. Ją įrašo savininkas, o tarp įrašų programa ją spėja ir taip parašo.
+- Pylimai iš [Kuras LT](https://github.com/Danas544/kuras_app) („Įpyliau čia“) atsiranda išlaidose patys. Iš jų skaičiuojamos tikros sąnaudos nuo bako iki bako. Jei įrašyta rida neįtikėtina, ji pažymima ir į skaičiavimus neįtraukiama.
 - Primena tik atidaryta: pati nepasileidžia.
 - Įrašai laikomi automobilyje. Jei nori, jų kopija siunčiama į **tavo paties privačią GitHub saugyklą**, iš jos knygelę galima susigrąžinti. Neprisijungus programa interneto nenaudoja.
 

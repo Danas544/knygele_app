@@ -47,6 +47,13 @@ Item {
                     T { anchors.right: parent.right; y: 6; text: parent.k ? W.money(parent.k.ct) : "" }
                 }
             }
+            Rectangle {
+                objectName: "burnt"; visible: p.b !== null && p.picked < 0 && (p.b.use > 0 || p.b.saved > 0); width: col.width; height: visible ? 92 : 0; radius: 18; color: app.card
+                T { x: 20; y: 12; width: parent.width / 2 - 30; kind: "head"; text: p.b && p.b.use ? W.tenths(p.b.use) + " l/100 km" : "Dar nežinoma" }
+                T { x: 20; y: 52; width: parent.width / 2 - 30; kind: "small"; text: p.b && p.b.use ? "tikros, per " + W.km(p.b.over) + " km" : "sąnaudos, nuo bako iki bako" }
+                T { x: parent.width / 2 + 10; y: 12; width: parent.width / 2 - 30; kind: "head"; color: app.good; text: p.b ? W.money(p.b.saved) : "" }
+                T { x: parent.width / 2 + 10; y: 52; width: parent.width / 2 - 30; kind: "small"; text: "sutaupyta su nuolaidomis" }
+            }
             T { height: 44; verticalAlignment: Text.AlignBottom; kind: "small"; text: p.picked < 0 ? "Visi įrašai" : W.MONTHS[p.picked] }
             Repeater {
                 model: p.rows.length
@@ -54,8 +61,8 @@ Item {
                     property var r: p.rows[index] || null
                     width: col.width; height: 76; radius: 18; color: app.card
                     Ic { x: 18; anchors.verticalCenter: parent.verticalCenter; name: parent.r ? parent.r.k : "" }
-                    T { x: 66; y: 9; width: 340; text: parent.r ? W.NAMES[parent.r.k] : "" }
-                    T { x: 66; y: 40; width: 340; kind: "small"; text: parent.r ? W.long_(parent.r.day, app.today) + (parent.r.km ? ", " + (parent.r.about ? "apie " : "") + W.km(parent.r.km) + " km" : "") : "" }
+                    T { x: 66; y: 9; width: 340; text: parent.r ? W.NAMES[parent.r.k] + (parent.r.use ? ", " + W.tenths(parent.r.use) + " l/100 km" : "") : "" }
+                    T { x: 66; y: 40; width: 340; kind: "small"; text: parent.r ? W.long_(parent.r.day, app.today) + (parent.r.typed ? ", " + W.km(parent.r.typed) + " km netinka" : parent.r.km ? ", " + (parent.r.about ? "apie " : "") + W.km(parent.r.km) + " km" : "") + (parent.r.ml ? ", " + (parent.r.ml / 1000).toFixed(1).replace(".", ",") + " l" : "") : "" }
                     T { anchors.right: parent.right; anchors.rightMargin: 88; anchors.verticalCenter: parent.verticalCenter; kind: "head"; text: parent.r && parent.r.ct ? W.money(parent.r.ct) : "" }
                     Btn { objectName: "remove:" + index; anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; kind: "icon"; icon: "bin"; iconSize: 28
                         onClicked: { var r = parent.r; app.sure = { text: "Ištrinti įrašą „" + W.NAMES[r.k] + "“, " + W.long_(r.day, app.today) + "?", yes: "Ištrinti", done: function () { app.send("remove?id=" + r.id, function (a) { if (a && a.ok) app.say("Ištrinta") }) } } } }
