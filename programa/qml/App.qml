@@ -18,7 +18,7 @@ Item {
     property color late: "#ff8f73"
     property color blue: "#6bb3f7"
 
-    property string version_: "0.2.0"             // as in app.conf; the service may still be the one of before an update
+    property string version_: "0.3.0"             // as in app.conf; the service may still be the one of before an update
     property bool old_: st !== null && st.version !== version_
     property var cloud: null                      // how the copy online is
     property bool told: false                     // the owner was asked about a book found there, once in each run

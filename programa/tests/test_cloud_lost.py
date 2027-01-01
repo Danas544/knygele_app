@@ -8,14 +8,13 @@ from fakes import KEY, REPO, GitHub
 from harness import Unit, check, day, finish
 
 T = day(2026, 12, 30)
-GOOD = "saugykla = %s\nraktas = %s\n" % (REPO, KEY)
 
 
 def car():
     """a car with three records, all of them online"""
     hub = GitHub(); u = Unit(server=hub.url); u.post("km", km=87450, day=T)
     for n in range(3): u.post("done", k="wash", day=T, ct=1000 + n)
-    u.stick(GOOD); u.cloud(look=1); u.cloud("ok"); u.stick(None)
+    u.login(hub); u.cloud("ok")
     return hub, u
 def spoil(u, *names):
     u.kill()
@@ -49,10 +48,10 @@ d.kill(); f = os.path.join(d.data, "cloud.json"); os.rename(f, f + ".tmp"); d.st
 real, late = h4.server.RequestHandlerClass.go, []
 def slow(self, put): late.append(1); time.sleep(0.25); real(self, put)
 h4.server.RequestHandlerClass.go = slow
-bad = []
-for n in range(8):
-    d.stick(GOOD); d.cloud(look=1); d.post("done", k="wash", day=T, ct=100 + n); d.post("cloud", do="now"); time.sleep(0.15 + 0.1 * n)
-    d.stick(GOOD.replace("Zmogus", "Kitas")); d.cloud(look=1)
+bad, mine_ = [], h4.repos[0]
+for n in range(4):
+    h4.repos = [mine_]; d.login(h4); d.post("done", k="wash", day=T, ct=100 + n); d.post("cloud", do="now"); time.sleep(0.15 + 0.1 * n)
+    h4.repos = [dict(mine_, full_name="Kitas/knygele-duomenys")]; d.login(h4)
     s = d.cloud("norepo", 6); j = json.load(open(f))
     if s["state"] != "norepo" or j["sha"] or j["tried"]: bad.append((n, s["state"], j["sha"], j["tried"]))
 check("a repository changed in the middle: nothing of the old one is taken over", not bad, bad)

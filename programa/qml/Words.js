@@ -48,26 +48,30 @@ function at(unix, now) { var d = new Date(unix * 1000), m = d.getMinutes(), day 
 function cloud(c) {
     var s = c ? c.state : "", now = today(), last = c && c.at ? "Paskutinį kartą išsaugota " + at(c.at, now) + "." : ""
     if (s === "ok") return { brief: "išsaugota", tone: "good", title: "Knygelė išsaugota internete", text: last }
-    if (s === "wait") return c.empty ? { brief: "įjungta", tone: "good", title: "Raktas tinka", text: "Kopija bus išsiųsta, kai knygelėje atsiras pirmas įrašas." }
+    if (s === "wait") return c.empty ? { brief: "įjungta", tone: "good", title: "Prisijungta", text: "Kopija bus išsiųsta, kai knygelėje atsiras pirmas įrašas." }
         : { brief: c.busy ? "siunčiama" : "laukia interneto", tone: "warm", title: c.busy ? "Siunčiama..." : "Kopija dar neišsiųsta", text: c.busy ? "" : "Ji bus išsiųsta pati, kai automobilis turės internetą ir knygelė bus atidaryta. " + last }
     if (s === "found") return { brief: "reikia pasirinkti", tone: "warm", title: "Internete rasta kita knygelė", text: !c.found.ok ? "Jos perskaityti nepavyko." : "Įrašų: " + c.found.records + (c.found.km ? ", rida " + km(c.found.km) + " km (" + long_(c.found.day, now) + ")" : "") + "." }
     if (s === "off") return { brief: "išjungta", tone: "", title: "Kopija nesiunčiama", text: last }
-    if (s === "badkey") return { brief: "raktas netinka", tone: "late", title: "GitHub nepriima rakto", text: "Gal baigėsi jo galiojimas. Susikurk naują ir įkišk USB su juo. " + last }
-    if (s === "norepo") return { brief: "nerasta", tone: "late", title: "Saugykla nerasta", text: "Patikrink jos pavadinimą USB faile ir ar raktas skirtas būtent jai." }
-    if (s === "nowrite") return { brief: "trūksta leidimo", tone: "late", title: "Raktas neleidžia rašyti", text: "Kuriant raktą reikia leidimo „Contents: Read and write“." }
+    if (s === "badkey") return { brief: "prisijunk iš naujo", tone: "late", title: "Reikia prisijungti iš naujo", text: "Gal programa ilgai neatidaryta arba leidimas panaikintas. Prisijunk iš naujo. " + last }
+    if (s === "norepo") return { brief: "nerasta", tone: "late", title: "Saugykla nerasta", text: "Gal ji ištrinta arba programai nebeatverta. Prisijunk iš naujo ir pasirink ją." }
+    if (s === "nowrite") return { brief: "trūksta leidimo", tone: "late", title: "Trūksta leidimo rašyti", text: "GitHub neleidžia įrašyti į šią saugyklą. Prisijunk iš naujo." }
     if (s === "public") return { brief: "saugykla vieša", tone: "late", title: "Saugykla vieša, todėl nesiunčiama", text: "Tavo įrašus matytų visi. Padaryk saugyklą privačią (Private)." }
     if (s === "failed") return { brief: "nepavyko", tone: "warm", title: "Išsiųsti nepavyko", text: "Patikrink, ar automobilis turi internetą. Bus bandoma vėl. " + last }
     if (s === "clock") return { brief: "patikrink laikrodį", tone: "late", title: "Netinka automobilio laikrodis", text: "Patikrink automobilio datą ir laiką. Bus bandoma vėl. " + last }
-    var k = c ? c.stick : ""
-    if (k === "held") return { brief: "neįjungta", tone: "", title: "Raktas pašalintas", text: "Ištrauk USB atmintuką. Įkišus jį iš naujo, raktas vėl būtų nuskaitytas." }
-    return { brief: "neįjungta", tone: k && k !== "read" ? "late" : "", title: k === "wide" ? "Šis raktas atveria visą paskyrą" : k === "empty" ? "Faile nėra rakto" : k === "norepo" ? "Faile nėra saugyklos pavadinimo" : k === "nofile" ? "USB yra, bet rakto failo nėra" : "Kad įrašai nedingtų",
-        text: k === "wide" ? "Reikia rakto tik vienai saugyklai. Jis prasideda „github_pat_“." : k === "empty" ? "Jis turi prasidėti „github_pat_“." : k === "norepo" ? "Reikia eilutės „saugykla = vardas/saugykla“." : k === "nofile" ? "Failo pavadinimas turi prasidėti „knygele“ ir baigtis „.txt“." : "Kopija laikoma tavo paties privačioje GitHub saugykloje. Kiti knygelės naudotojai jos nemato." }
+    var y = c && !c.sign ? why(c) : ""
+    return { brief: "neįjungta", tone: y ? "late" : "", title: y || "Kad įrašai nedingtų", text: y ? "Bandyk prisijungti iš naujo." : "Kopija laikoma tavo paties privačioje GitHub saugykloje. Kiti knygelės naudotojai jos nemato." }
+}
+// what is in the way of signing in
+function why(c) {
+    var k = c ? c.why : ""
+    return k === "net" ? "Nėra ryšio su GitHub. Patikrink internetą." : k === "clock" ? "Patikrink automobilio datą ir laiką." : k === "denied" ? "Telefone prisijungimas atmestas." : k === "expired" ? "Kodo laikas baigėsi." : k === "refused" ? "GitHub prisijungimo nepriėmė."
+        : k === "many" ? "Atverta daugiau negu viena saugykla. Palik tik knygelei skirtą." : k === "public" ? "Saugykla vieša. Padaryk ją privačią (Private)." : ""
 }
 
 function error(e) {
     var all = [["was higher before", "Anksčiau įrašyta didesnė rida."], ["not a reading", "Tokios ridos įrašyti negalima."], ["needs a price", "Įrašyk kainą."], ["end before it starts", "Pabaiga turi būti vėlesnė už pradžią."], ["book is full", "Knygelė pilna. Ištrink senus įrašus."],
         ["odometer first", "Pirma įrašyk ridą."], ["own interval", "Tiek kilometrų automobilis rodyti negali."], ["than the car has driven", "Tai daugiau, negu automobilis nuvažiavo. Patikrink ridą."], ["newer record of a service", "Jau yra naujesnis serviso įrašas."],
-        ["cannot be written", "Išsaugoti nepavyko, pakeitimas neįrašytas."], ["does not fit between", "Rida netinka prie kitų įrašų. Patikrink skaitmenis."], ["no such record", "Šio įrašo jau nėra."], ["not a date", "Patikrink datą ir skaičius."], ["not a number", "Toks skaičius netinka."], ["copy cannot be read", "Kopijos perskaityti nepavyko, knygelė nepakeista."], ["key cannot be removed", "Rakto pašalinti nepavyko. Bandyk dar kartą arba panaikink jį GitHub."], ["nothing to choose", "Pasirinkti nebereikia."]]
+        ["cannot be written", "Išsaugoti nepavyko, pakeitimas neįrašytas."], ["does not fit between", "Rida netinka prie kitų įrašų. Patikrink skaitmenis."], ["no such record", "Šio įrašo jau nėra."], ["not a date", "Patikrink datą ir skaičius."], ["not a number", "Toks skaičius netinka."], ["copy cannot be read", "Kopijos perskaityti nepavyko, knygelė nepakeista."], ["key cannot be removed", "Atsijungti nepavyko. Bandyk dar kartą arba panaikink leidimą GitHub."], ["not set up", "Prisijungimas dar neparuoštas šioje versijoje."], ["nothing to choose", "Pasirinkti nebereikia."]]
     for (var i = 0; i < all.length; i++) if (e.indexOf(all[i][0]) >= 0) return all[i][1]
     return e
 }

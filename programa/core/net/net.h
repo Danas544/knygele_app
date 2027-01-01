@@ -20,6 +20,7 @@ typedef struct {
                                                        * everything all the same); more than skip_max is not done */
   const char *header;                                 /* one more line for the request, a key for example; not sent on after a redirect */
   const char *put; u32 put_len;                       /* a body to send with PUT instead of asking with GET; an answer of 201 is good too, and a redirect is not followed */
+  int form;                                           /* with put: a form sent with POST, and the answer is to be JSON */
   u32 status;                                         /* out: the server's last HTTP status, 0 if it never answered */
 } st_sink;
 int http_load_roots(const char *pem_path);            /* number of trusted roots, <=0 on failure */

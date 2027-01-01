@@ -257,7 +257,7 @@ if WEB == "copy":
     import ssl, subprocess
     c = lambda n: os.path.join(ROOT, n)
     def openssl(*a): subprocess.run(["openssl"] + list(a), check=True, capture_output=True, env=dict(os.environ, MSYS_NO_PATHCONV="1"))
-    open(c("x.cnf"), "w").write("[req]\ndistinguished_name=d\n[d]\n[ca]\nbasicConstraints=critical,CA:TRUE\n[ee]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:api.github.com\n")
+    open(c("x.cnf"), "w").write("[req]\ndistinguished_name=d\n[d]\n[ca]\nbasicConstraints=critical,CA:TRUE\n[ee]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:api.github.com,DNS:github.com\n")
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", c("ca.key"), "-out", c("ca.pem"), "-subj", "/CN=Test CA", "-days", "30", "-config", c("x.cnf"), "-extensions", "ca")
     openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", c("ee.key"), "-out", c("ee.csr"), "-subj", "/CN=api.github.com", "-config", c("x.cnf"))
     openssl("x509", "-req", "-in", c("ee.csr"), "-CA", c("ca.pem"), "-CAkey", c("ca.key"), "-CAcreateserial", "-out", c("ee.pem"), "-days", "30", "-extfile", c("x.cnf"), "-extensions", "ee")
@@ -288,12 +288,12 @@ def user():
                 return c
             f = os.path.join(data, "book.json"); mine = lambda: open(f, "rb").read()
             call("POST", "km", km=87450, day=T)
-            if WEB == "github": c = until(lambda c: c["state"] == "badkey", 60); check("GitHub itself, over the program's own TLS, refuses a key that is none", c["state"] == "badkey", (c, log[-6:])); results.append(None); return
+            if WEB == "github": c = until(lambda c: c["state"] == "badkey", 60); check("GitHub itself, over the program's own TLS, refuses a key that is none", c["state"] == "badkey", (c, log[-6:])); call("POST", "cloud", do="signin"); c = until(lambda c: c["sign"] == 2 or c["why"], 30); check("and gives our app a code to sign in with", c["sign"] == 2 and len(c["code"]) == 9, c); time.sleep(7); c = call("GET", "cloud"); check("and waits for the phone", c["sign"] == 2 and c["why"] == "", c); call("POST", "cloud", do="cancel"); results.append(None); return
             c = until(lambda c: c["state"] == "ok", 60); check("the ARM program sends the book over its own TLS", c["state"] == "ok" and hub.file == mine(), (c, log[-8:]))
             for n in range(120): call("POST", "done", k="wash", day=T, ct=1000 + n)
             until(lambda c: c["state"] == "ok" and hub.file == mine(), 40); check("a longer one too, byte for byte", hub.file == mine() and json.load(open(os.path.join(data, "cloud.json")))["sha"] == sha(mine()), len(hub.file))
             there = hub.file; hub.file = there.replace(b"87450", b"88450"); call("POST", "done", k="wash", day=T, ct=1); c = until(lambda c: c["state"] == "found", 40)
-            check("another book there is asked about", c["state"] == "found" and c["found"]["records"] == 120, c); call("POST", "cloud", do="restore"); s = call("GET", "state", today=T); check("and given back", s["km"]["now"] == 88450 and s["records"] == 120, s["km"]); results.append(None); return
+            check("another book there is asked about", c["state"] == "found" and c["found"]["records"] == 120, c); call("POST", "cloud", do="restore"); s = call("GET", "state", today=T); check("and given back", s["km"]["now"] == 88450 and s["records"] == 120, s["km"]); until(lambda c: c["state"] == "ok", 20); call("POST", "cloud", do="forget"); hub.client, hub.ok, hub.lasts = None, True, 28800; call("POST", "cloud", do="signin"); c = until(lambda c: not c["sign"] and c["state"] in ("ok", "found"), 30); check("signed in with a code, on github.com and api.github.com", c["state"] in ("ok", "found") and json.load(open(os.path.join(data, "cloud.json")))["refresh"] == hub.refresh, (c, log[-6:])); results.append(None); return
         if OLD:
             s = call("GET", "state", today=T); check("it reads the book there is", s["km"]["now"] == 87450 and s["records"] == 300 and s["trouble"] == "", (s["km"], s["records"]))
             o = item("oil"); check("and its reckoned kilometres", o["about"] and o["lkm"] == 85000 and o["leftKm"] == 12550, o)

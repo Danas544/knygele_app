@@ -72,13 +72,12 @@ class Unit:
                 time.sleep(0.05)
         raise SystemExit("the service does not answer")
 
-    def stick(self, text, name="knygele-raktas.txt"):
-        """a USB stick with one file; None: taken out"""
-        d = os.path.join(self.root, "UH1")
-        shutil.rmtree(d, ignore_errors=True)
-        if text is not None:
-            os.makedirs(d)
-            open(os.path.join(d, name), "w", encoding="utf-8").write(text)
+    def login(self, hub, wait=True):
+        """signs in, and the owner says yes on the phone"""
+        hub.ok = True; self.post("cloud", do="signin")
+        end = time.time() + 15
+        while wait and self.cloud()["sign"] and time.time() < end: time.sleep(0.05)
+        return self.cloud()
 
     def cloud(self, state=None, seconds=12, look=0):
         """how the copy is, once it is so"""

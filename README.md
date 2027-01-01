@@ -11,7 +11,7 @@ Nuotraukos iš kompiuterio, skaičiai bandomieji.
 - Tepalai skaičiuojami kas 15 000 km arba kas metus, kas ateis pirmiau. Automobilis pats skaičiuoja nuo 30 000 km, todėl užtenka įrašyti, kiek jis rodo iki serviso: rodo 21 300, tepalams liko 6 300.
 - Ridos „Sensus“ savo programoms neduoda. Ją įrašo savininkas, o tarp įrašų programa ją spėja ir taip parašo.
 - Primena tik atidaryta: pati nepasileidžia.
-- Įrašai laikomi automobilyje. Jei nori, jų kopija siunčiama į **tavo paties privačią GitHub saugyklą**, iš jos knygelę galima susigrąžinti. Be tavo rakto programa interneto nenaudoja.
+- Įrašai laikomi automobilyje. Jei nori, jų kopija siunčiama į **tavo paties privačią GitHub saugyklą**, iš jos knygelę galima susigrąžinti. Neprisijungus programa interneto nenaudoja.
 
 **Automobilyje dar nebandyta.** Bandyta kompiuteryje ir ARM emuliatoriuje. Tai neoficiali programa, su „Volvo“ nesusijusi, naudoji savo rizika. Pildyk ją stovėdamas.
 
@@ -21,22 +21,16 @@ Skirta IHU 3.2, diegiama per [Homebrew](https://github.com/aaayd/SPAppstore): **
 
 ## Kopija internete
 
-Kiekvienas naudoja savo saugyklą ir savo raktą, todėl kitų įrašų nemato niekas. Rakto programoje nėra.
+Kiekvienas naudoja savo GitHub paskyrą ir savo saugyklą, todėl kitų įrašų nemato niekas. Rakto programoje nėra.
 
-1. GitHub susikurk **privačią** saugyklą.
-2. [Susikurk raktą](https://github.com/settings/personal-access-tokens/new) (Fine-grained token): **Only select repositories** – tik ta saugykla, **Repository permissions → Contents: Read and write**.
-3. Į USB atmintuką įrašyk failą `knygele-raktas.txt`:
-   ```
-   saugykla = vardas/saugykla
-   raktas = github_pat_...
-   ```
-   Windows kompiuteryje tą padaro ir raktą patikrina `Paruosti-rakta.ps1`:
-   ```
-   powershell -ExecutionPolicy Bypass -File Paruosti-rakta.ps1 -Saugykla vardas/saugykla
-   ```
-4. Automobilyje: **Knygelė → nustatymai → Kopija internete**, įkišk USB. Po to failą iš jo ištrink.
+1. Automobilyje, stovint: **Knygelė → nustatymai → Kopija internete**.
+2. Jei saugyklos neturi, spausk **Dar neturiu saugyklos**, nuskenuok QR ir sukurk **privačią** saugyklą.
+3. Spausk **Prisijungti telefonu**, nuskenuok QR ir GitHub puslapyje įvesk ekrane rodomą kodą.
+4. Nuskenuok dar kartą ir pasirink **Only select repositories** bei tik knygelės saugyklą.
 
-Kopija išsiunčiama po kiekvieno pakeitimo, kai programa atidaryta ir yra internetas. Jei saugykloje jau yra kita knygelė, programa klausia, kurią palikti. Ar saugykla privati, tikrinama prieš kiekvieną siuntimą, į viešą nesiunčiama. Raktas automobilyje laikomas paprastame faile, todėl parduodamas automobilį spausk **Pašalinti raktą** arba panaikink raktą GitHub.
+Kopija išsiunčiama po kiekvieno pakeitimo, kai programa atidaryta ir yra internetas. Jei saugykloje jau yra kita knygelė, programa klausia, kurią palikti. Ar saugykla privati, tikrinama prieš kiekvieną siuntimą, į viešą nesiunčiama.
+
+Leidimas automobilyje laikomas paprastame faile, todėl parduodamas automobilį spausk **Atsijungti** arba panaikink jį [GitHub nustatymuose](https://github.com/settings/installations). Jei programos neatidarysi 6 mėnesius, reikės prisijungti iš naujo.
 
 ## Kodas
 

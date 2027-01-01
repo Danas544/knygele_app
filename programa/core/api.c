@@ -9,8 +9,8 @@
  *   POST /api/done?k=&day=&km=&ct=&due=&oil=0|1&sure=0|1     something was done or paid for
  *   POST /api/item?k=&key=&value=    key: on, km, mo (its interval), lkm, lday (the last time), due; k=car: year (km a year), asked
  *   POST /api/volvo?left=&today=&day=   the kilometres the car itself shows until its service; when the last one was, if known
- *   GET  /api/cloud?look=0|1         the copy online: how it is; look: look for a key on a USB stick
- *   POST /api/cloud?do=              on, off, now, restore, keep, forget (cloud.c)
+ *   GET  /api/cloud?look=0|1         the copy online: how it is; look: the page is open
+ *   POST /api/cloud?do=              on, off, now, restore, keep, signin, cancel, forget (cloud.c)
  *   POST /api/remove?id=  /api/seen   the owner knows what became of a book that could not be read */
 #include "app.h"
 #include "platform/platform.h"

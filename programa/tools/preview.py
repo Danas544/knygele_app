@@ -30,6 +30,7 @@ def main():
     if "--fresh" in sys.argv:
         shutil.rmtree(ROOT, ignore_errors=True)
     os.makedirs(os.path.join(ROOT, "HDD3", "Qt", "0x000000C8", "app"), exist_ok=True)
+    shutil.copy2(os.path.join(HERE, "content", "cacert.pem"), os.path.join(ROOT, "HDD3", "Qt", "0x000000C8", "app"))
     svc = os.path.join(os.path.dirname(ROOT), "booksvc.exe")
     try:
         shutil.copy2(SVC, svc)                               # a copy runs, so that the service can be built again while the window is open

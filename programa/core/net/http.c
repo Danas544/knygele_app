@@ -277,13 +277,13 @@ static int one_request(const url_t *u, st_sink *sink, char *location, u32 loccap
   r.buf = pl_alloc(8192);
   line = pl_alloc(LINE_CAP);
   sb_init(&req);
-  sb_str(&req, sink->put ? "PUT " : "GET "); sb_str(&req, u->path);        /* sb_fmt is for short texts */
+  sb_str(&req, sink->form ? "POST " : sink->put ? "PUT " : "GET "); sb_str(&req, u->path);        /* sb_fmt is for short texts */
   sb_fmt(&req, " HTTP/1.1\r\nHost: %s", u->host);
   if (u->port != (u->tls ? 443 : 80)) sb_fmt(&req, ":%u", (u32)u->port);
-  sb_str(&req, "\r\nUser-Agent: knygele/" ST_VERSION "\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n");
+  sb_str(&req, "\r\nUser-Agent: knygele/" ST_VERSION "\r\nAccept: "); sb_str(&req, sink->form ? "application/json" : "*/*"); sb_str(&req, "\r\nAccept-Encoding: identity\r\nConnection: close\r\n");
   if (sink->count) sb_fmt(&req, "Range: bytes=%u-%u\r\n", sink->from, sink->from + sink->count - 1);
   if (sink->header) { sb_str(&req, sink->header); sb_str(&req, "\r\n"); }
-  if (sink->put) sb_fmt(&req, "Content-Type: application/json\r\nContent-Length: %u\r\n", sink->put_len);
+  if (sink->put) sb_fmt(&req, "Content-Type: application/%s\r\nContent-Length: %u\r\n", sink->form ? "x-www-form-urlencoded" : "json", sink->put_len);
   sb_str(&req, "\r\n");
   if (!r.buf || !line || req.failed) { st_copy(err, errcap, "Out of memory."); goto out; }
   if (conn_write(&c, req.p, req.len) || (sink->put && conn_write(&c, sink->put, sink->put_len))) { conn_fail(&c, err, errcap); goto out; }

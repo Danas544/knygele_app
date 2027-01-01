@@ -1,7 +1,9 @@
 /* cloud.c - a copy of the book in a private GitHub repository of the owner's own.
  *
- * The key comes from a text file on a USB stick and is never in the package: whoever has the app has no way to anybody's
- * book but with that person's own key. It is kept in the app's folder, and neither logged nor shown.
+ * The owner signs in with a code: it is shown here, entered on a phone at github.com/login/device, and GitHub gives this unit a
+ * key for the one repository chosen there (github.h says who asks). Nothing in the package opens anybody's book. The key is
+ * kept in the app's folder, and neither logged nor shown. It is good for eight hours, and the one that comes with it for
+ * getting the next, once, for six months.
  *
  * Each version of a file has a number there, the SHA-1 that git reckons from its bytes, so it is known without asking
  * whether the book there is the one here. A book there that this app did not put there itself is never written over: the
@@ -9,9 +11,12 @@
 #include "app.h"
 #include "platform/platform.h"
 #include "net/net.h"
+#include "github.h"
 #include <bearssl.h>
 
 #define HOST "https://api.github.com"
+#define WEB "https://github.com"
+#define USUAL "knygele-duomenys"                      /* the repository, if several are open to us */
 #define FILE_ "automobilis.json"
 #define ANSWER_MAX (3u << 20)
 #define SETTLE_MS 3000u                               /* after a change: another may follow */
@@ -22,7 +27,8 @@ enum { NOKEY, OFF, WAIT, OK_, FOUND, BADKEY, NOREPO, NOWRITE, PUBLIC, FAILED, CL
 static const char *const STATE[] = { "nokey", "off", "wait", "ok", "found", "badkey", "norepo", "nowrite", "public", "failed", "clock" };
 
 /* kept in cloud.json; all of it under pl_lock */
-static char g_key[256], g_repo[150];
+static char g_key[1024], g_repo[150];
+static char g_refresh[1024]; static u32 g_until;      /* for the next key, "": this one does not end; when it ends */
 static char g_sha[44];                                /* the version there that this book goes on from; "": not known */
 static char g_tried[44];                              /* the last one sent, whether an answer came or not */
 static u32 g_on = 1, g_at;                            /* g_at: when the two were last the same */
@@ -30,11 +36,16 @@ static u32 g_on = 1, g_at;                            /* g_at: when the two were
 static volatile int g_state = NOKEY, g_busy, g_again;
 static u32 g_gen, g_job;                              /* g_gen: a new one with each change of key, repository or choice; g_job: the one the work at hand began with */
 static int g_clock;                                   /* the last answer failed for the unit's clock */
-static int g_held, g_seen;                            /* the key was removed here while its stick is in: not read again until that is out */
+
+/* signing in; under pl_lock too, but for g_device, which only the worker uses */
+enum { NONE, ASKING, CODE, CHOOSE };
+static volatile int g_sign; static u32 g_turn, g_mine;      /* g_turn: a new one with each beginning and end; g_mine: the one the request at hand is for */
+static char g_code[24], g_device[128], g_new_key[1024], g_new_refresh[1024]; static u32 g_new_until;
+static u32 g_every, g_next, g_end, g_looked;          /* ms between two questions; ticks: of the next, of the code's end, of the last look at the page */
+static const char *g_why = "";                        /* what is in the way */
 static char g_found[44];                              /* the version there that the owner is asked about */
 static u32 g_f_records, g_f_km, g_f_day; static int g_f_ok;
 static int g_new;                                     /* the owner begins an empty book and does not want the one there */
-static const char *g_stick = "";                      /* what came of looking at the stick */
 static const char *g_server;
 
 static void path_of(char *p, const char *file) { st_fmt(p, 340, "%s\\%s", g_data, file); }
@@ -44,8 +55,8 @@ static void keep(void)
   char p[340];
   st_buf b;
   sb_init(&b);
-  sb_str(&b, "{\"v\":1,\"repo\":"); sb_json(&b, g_repo); sb_str(&b, ",\"key\":"); sb_json(&b, g_key);
-  sb_fmt(&b, ",\"on\":%u,\"sha\":\"%s\",\"tried\":\"%s\",\"at\":%u}", g_on, g_sha, g_tried, g_at);
+  sb_str(&b, "{\"v\":1,\"repo\":"); sb_json(&b, g_repo); sb_str(&b, ",\"key\":"); sb_json(&b, g_key); sb_str(&b, ",\"refresh\":"); sb_json(&b, g_refresh);
+  sb_fmt(&b, ",\"until\":%u,\"on\":%u,\"sha\":\"%s\",\"tried\":\"%s\",\"at\":%u}", g_until, g_on, g_sha, g_tried, g_at);
   path_of(p, "cloud.json");
   if (b.failed || pl_write_all(p, b.p, b.len)) pl_log("cloud.json cannot be written");
   sb_free(&b);
@@ -98,7 +109,7 @@ static int into(void *ctx, const u8 *p, u32 n) { sb_add(ctx, p, n); return ((st_
 /* the HTTP status, 0 if there was no answer; b holds the body of a good one and ends with a 0 byte */
 static u32 ask(const char *path, const st_buf *put, st_buf *b)
 {
-  char url[340], head[300], err[260] = "";
+  char url[340], head[1100], err[260] = "";
   st_sink s;
   int rc;
   sb_init(b);
@@ -118,6 +129,59 @@ static u32 ask(const char *path, const st_buf *put, st_buf *b)
   if (rc) { sb_free(b); sb_init(b); if (s.status < 400) { g_clock = st_find(err, "clock") != 0; pl_log("copy: %s", err); return 0; } }
   pl_log("copy: %s%s: %u", put ? "sent" : "asked", path[0] ? "" : " for the repository", s.status);
   return s.status;
+}
+
+/* a question outside the repository: a form, or a list read with a key; the JSON in *r, which a and b hold */
+static u32 talk(const char *url, const st_buf *form, const char *key, int (*stop)(void), st_buf *b, js_arena *a, js_node **r)
+{
+  char head[1100], err[260] = "";
+  st_sink s;
+  int rc;
+  sb_init(b); memset(a, 0, sizeof *a); memset(&s, 0, sizeof s); *r = 0; g_clock = 0;
+  s.data = into; s.ctx = b; s.max = ANSWER_MAX;
+  if (form) { s.put = form->p; s.put_len = form->len; s.form = 1; }
+  if (key) { st_fmt(head, sizeof head, "Authorization: Bearer %s", key); s.header = head; }
+  http_background(stop);
+  rc = http_get(url, &s, err, sizeof err);
+  memset(head, 0, sizeof head);
+  if (rc) { if (s.status < 400) { g_clock = st_find(err, "clock") != 0; s.status = 0; } pl_log("sign-in: %s", err); return s.status; }
+  *r = js_parse(b->p, b->len, a);
+  return s.status;
+}
+
+static u32 seconds(js_node *r, const char *k, u32 usual) { u32 v = js_num(r, k, usual); return v < 1 || v > 400u * 86400u ? usual : v; }
+
+/* the next key for the one that ended; what GitHub gives is kept before it is used: the old one is no good any more */
+static int renew(void)
+{
+  st_buf q, b;
+  js_arena a;
+  js_node *r;
+  char url[300];
+  const char *key;
+  u32 status;
+  int state = FAILED;
+  sb_init(&q);
+  pl_lock();
+  sb_str(&q, "client_id="); sb_str(&q, g_server ? "test" : GITHUB_CLIENT); sb_str(&q, "&grant_type=refresh_token&refresh_token="); sb_str(&q, g_refresh);
+  pl_unlock();
+  st_fmt(url, sizeof url, "%s/login/oauth/access_token", g_server ? g_server : WEB);
+  status = q.failed ? 0 : talk(url, &q, 0, stopped, &b, &a, &r);
+  if (q.failed) return FAILED;
+  key = r ? js_str(r, "access_token", "") : "";
+  pl_lock();
+  if (g_gen != g_job) state = WAIT;
+  else if (key[0] && st_len(key) < sizeof g_key && st_len(js_str(r, "refresh_token", "")) < sizeof g_refresh) {
+    st_copy(g_key, sizeof g_key, key); st_copy(g_refresh, sizeof g_refresh, js_str(r, "refresh_token", ""));
+    g_until = pl_unix() + seconds(r, "expires_in", 28800); keep(); state = OK_;
+  }
+  else if (status == 400 || status == 401 || (r && js_str(r, "error", "")[0])) state = BADKEY;
+  else if (g_clock) state = CLOCK;
+  pl_unlock();
+  pl_log("copy: a new key: %s", STATE[state]);
+  memset(q.p, 0, q.len);
+  sb_free(&q); js_free(&a); sb_free(&b);
+  return state;
 }
 
 static int refused(u32 status) { return status == 401 ? BADKEY : status == 403 || status == 404 ? NOREPO : g_clock ? CLOCK : FAILED; }
@@ -218,7 +282,12 @@ static int sync_(void)
   if (book_empty()) { pl_free(book); book = 0; }       /* never in the place of one that has something in it */
   if (book && st_eq(mine, g_sha)) { pl_free(book); return OK_; }
   if (!book && g_new) return WAIT;
-  state = private_();                                  /* each time: it may have been opened to all since */
+  state = OK_;
+  if (g_refresh[0] && pl_unix() + 300 >= g_until) state = renew();
+  if (state == OK_) {
+    state = private_();                                /* each time: it may have been opened to all since */
+    if (state == BADKEY && g_refresh[0] && (state = renew()) == OK_) state = private_();
+  }
   if (state != OK_) { pl_free(book); return state; }
   for (round = 0, state = FAILED; round < 2; round++) {
     if (!g_sha[0] || !book || (g_tried[0] && !st_eq(g_tried, g_sha))) {      /* the last: it was sent, and what came of it is not known */
@@ -239,6 +308,111 @@ static int sync_(void)
   return state;
 }
 
+/* ---- signing in ------------------------------------------------------------------------------------- */
+static int left(void) { return g_turn != g_mine; }
+
+static void sign_to(int step)                         /* under pl_lock */
+{
+  g_turn++; g_sign = step; g_code[0] = 0; g_next = pl_ticks(); g_every = 5000;
+  memset(g_new_key, 0, sizeof g_new_key); memset(g_new_refresh, 0, sizeof g_new_refresh);
+}
+
+/* the repository the owner opened to us: the only one, or the one with the usual name. Its name, or "" and g_why */
+static void choose(char *repo, u32 cap)
+{
+  st_buf b, b2;
+  js_arena a, a2;
+  js_node *r, *r2, *e, *o;
+  char url[340], one[150] = "", usual[150] = "";
+  u32 n = 0, all = 0;
+  const char *why = "none";
+  repo[0] = 0;
+  st_fmt(url, sizeof url, "%s/user/installations", g_server ? g_server : HOST);
+  if (talk(url, 0, g_new_key, left, &b, &a, &r) != 200 || !r) { js_free(&a); sb_free(&b); g_why = g_clock ? "clock" : "net"; return; }
+  e = js_get(r, "installations");
+  for (e = e ? e->child : 0; e && n < 5; e = e->next, n++) {
+    st_fmt(url, sizeof url, "%s/user/installations/%u/repositories?per_page=100", g_server ? g_server : HOST, js_num(e, "id", 0));
+    if (talk(url, 0, g_new_key, left, &b2, &a2, &r2) != 200 || !r2) { js_free(&a2); sb_free(&b2); why = g_clock ? "clock" : "net"; all = 0; break; }
+    all += js_num(r2, "total_count", 0);
+    o = js_get(r2, "repositories");
+    for (o = o ? o->child : 0; o; o = o->next) {
+      const char *name = js_str(o, "full_name", "");
+      if (st_len(name) >= sizeof one) continue;
+      if (!js_bool(o, "private", 0)) { if (all == 1 || st_ieq(js_str(o, "name", ""), USUAL)) why = "public"; continue; }
+      st_copy(one, sizeof one, name);
+      if (st_ieq(js_str(o, "name", ""), USUAL)) st_copy(usual, sizeof usual, name);
+    }
+    js_free(&a2); sb_free(&b2);
+  }
+  js_free(&a); sb_free(&b);
+  if (usual[0]) st_copy(repo, cap, usual);
+  else if (all == 1 && one[0]) st_copy(repo, cap, one);
+  else g_why = all > 1 && !st_eq(why, "public") ? "many" : why;
+}
+
+static void sign_step(void)
+{
+  st_buf q, b;
+  js_arena a;
+  js_node *r;
+  char url[300], repo[150];
+  const char *e;
+  int step;
+  u32 status, n;
+  pl_lock(); g_mine = g_turn; step = g_sign; pl_unlock();
+  if (step == CHOOSE) {
+    if (pl_ticks() - g_end < 0x80000000u) { pl_lock(); if (!left()) { sign_to(NONE); g_why = "expired"; } pl_unlock(); return; }
+    choose(repo, sizeof repo);
+    pl_lock();
+    if (!left() && repo[0]) {
+      if (!st_eq(repo, g_repo)) { g_sha[0] = g_tried[0] = 0; g_at = 0; }
+      st_copy(g_repo, sizeof g_repo, repo); st_copy(g_key, sizeof g_key, g_new_key); st_copy(g_refresh, sizeof g_refresh, g_new_refresh);
+      g_until = g_new_until; g_on = 1; g_new = 0; g_why = "";
+      keep(); rest(); changed(); sign_to(NONE);
+      pl_log("signed in");
+    }
+    pl_unlock();
+    return;
+  }
+  if (step == CODE && pl_ticks() - g_end < 0x80000000u) {      /* too late for this code: another one, if somebody is looking */
+    pl_lock(); if (!left()) { int seen = pl_ticks() - g_looked < 10000; sign_to(seen ? ASKING : NONE); g_why = seen ? "" : "expired"; } pl_unlock();
+    return;
+  }
+  sb_init(&q);
+  sb_str(&q, "client_id="); sb_str(&q, g_server ? "test" : GITHUB_CLIENT);
+  if (step == CODE) { sb_str(&q, "&grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code="); sb_str(&q, g_device); }
+  st_fmt(url, sizeof url, step == CODE ? "%s/login/oauth/access_token" : "%s/login/device/code", g_server ? g_server : WEB);
+  if (q.failed) return;
+  status = talk(url, &q, 0, left, &b, &a, &r);
+  pl_lock();
+  if (left()) {}
+  else if (!r && status >= 400 && status < 429) { sign_to(NONE); g_why = "refused"; }
+  else if (!r) g_why = g_clock ? "clock" : "net";
+  else if (step == ASKING) {
+    e = js_str(r, "user_code", "");
+    for (n = 0; st_isdigit(e[n]) || e[n] == '-' || (st_lower(e[n]) >= 'a' && st_lower(e[n]) <= 'z'); n++) {}
+    if (n && !e[n] && n < sizeof g_code && js_str(r, "device_code", "")[0] && st_len(js_str(r, "device_code", "")) < sizeof g_device) {
+      st_copy(g_code, sizeof g_code, e); st_copy(g_device, sizeof g_device, js_str(r, "device_code", ""));
+      g_every = seconds(r, "interval", 5) * 1000u; g_end = pl_ticks() + seconds(r, "expires_in", 900) * 1000u; g_sign = CODE; g_why = "";
+    } else { sign_to(NONE); g_why = "refused"; }
+  } else {
+    const char *key = js_str(r, "access_token", ""), *more = js_str(r, "refresh_token", "");
+    e = js_str(r, "error", "");
+    g_why = "";
+    if (key[0] && st_len(key) < sizeof g_new_key && st_len(more) < sizeof g_new_refresh) {
+      u32 until = pl_unix() + seconds(r, "expires_in", 28800);
+      sign_to(CHOOSE);
+      st_copy(g_new_key, sizeof g_new_key, key); st_copy(g_new_refresh, sizeof g_new_refresh, more); g_new_until = until;
+      g_end = pl_ticks() + 900000u;
+    }
+    else if (st_eq(e, "slow_down")) g_every += 5000;
+    else if (st_eq(e, "expired_token")) g_end = pl_ticks();
+    else if (!st_eq(e, "authorization_pending")) { sign_to(NONE); g_why = st_eq(e, "access_denied") ? "denied" : "refused"; }
+  }
+  pl_unlock();
+  sb_free(&q); js_free(&a); sb_free(&b);
+}
+
 static void worker(void *arg)
 {
   u32 seen = 0, at = 0, wait = 0;
@@ -248,6 +422,12 @@ static void worker(void *arg)
     u32 stamp = book_stamp();
     int r;
     if (stamp != seen) { seen = stamp; at = pl_ticks(); due = 1; wait = SETTLE_MS; }
+    if (g_sign && pl_ticks() - g_next < 0x80000000u && permit_view()) {
+      if (pl_allow_out(1)) pl_log("going online to sign in is not allowed");
+      sign_step();
+      pl_allow_out(0); permit_release();
+      pl_lock(); if (!left()) g_next = pl_ticks() + g_every; pl_unlock();
+    }
     if (g_again) { g_again = 0; due = 1; wait = 0; }
     if (!due || !g_on || !g_key[0] || g_state == FOUND || pl_ticks() - at < wait || !permit_view()) continue;
     g_busy = 1;
@@ -265,69 +445,12 @@ static void worker(void *arg)
   }
 }
 
-/* ---- the key on a stick ----------------------------------------------------------------------------- */
-static int key_char(char c) { return st_isdigit(c) || c == '_' || (st_lower(c) >= 'a' && st_lower(c) <= 'z'); }
-static int repo_char(char c) { return key_char(c) || c == '-' || c == '.'; }
-
-static void read_key(const char *path)
-{
-  char *t = pl_read_all(path, 0, 65536), key[256] = "", repo[150] = "";
-  const char *p;
-  u32 n, slash = 0;
-  if (!t) return;
-  if ((p = st_find(t, "github_pat_")) != 0) for (n = 0; key_char(p[n]) && n + 1 < sizeof key; n++) { key[n] = p[n]; key[n + 1] = 0; }
-  if ((p = st_find(t, "saugykla")) != 0) {
-    for (p += 8; *p == ' ' || *p == '=' || *p == ':' || *p == '\t'; p++) {}
-    for (n = 0; (repo_char(p[n]) || p[n] == '/') && n + 1 < sizeof repo; n++) { repo[n] = p[n]; repo[n + 1] = 0; slash += p[n] == '/'; }
-    if (slash != 1 || repo[0] == '/' || repo[n - 1] == '/' || st_find(repo, "..")) repo[0] = 0;
-  }
-  if (!key[0] && (st_find(t, "ghp_") || st_find(t, "gho_"))) g_stick = "wide";
-  else if (st_len(key) < 40) g_stick = "empty";
-  else if (!repo[0]) g_stick = "norepo";
-  else if (g_seen = 1, g_held) g_stick = "held";
-  else {
-    pl_lock();
-    if (!st_eq(key, g_key) || !st_eq(repo, g_repo)) {
-      if (!st_eq(repo, g_repo)) g_sha[0] = g_tried[0] = 0;
-      st_copy(g_key, sizeof g_key, key); st_copy(g_repo, sizeof g_repo, repo);
-      g_on = 1; g_at = 0; g_new = 0;
-      keep(); rest(); changed();
-      pl_log("a key was read from a USB stick");
-    }
-    pl_unlock();
-    g_stick = "read";
-  }
-  memset(key, 0, sizeof key);
-  pl_free(t);
-}
-
-static void on_file(void *ctx, const char *name, int isdir)
-{
-  char path[340], low[80];
-  u32 i, n = st_len(name);
-  if (isdir || n < 5 || n >= sizeof low) return;
-  for (i = 0; i <= n; i++) low[i] = st_lower(name[i]);
-  if (!st_eq(low + n - 4, ".txt") || !st_starts(low, "knygele")) return;
-  st_fmt(path, sizeof path, "%s\\%s", (const char *)ctx, name);
-  read_key(path);
-}
-
-static void on_stick(void *ctx, const char *name, int isdir)
-{
-  char dir[60];
-  (void)ctx;
-  if (!isdir || !st_istarts(name, "UH") || st_len(name) > 50) return;
-  if (!g_stick[0]) g_stick = "nofile";
-  st_fmt(dir, sizeof dir, "\\%s", name);
-  pl_list(dir, on_file, dir);
-}
-
 /* ---- for the screen --------------------------------------------------------------------------------- */
 void cloud_json(st_buf *b, int look)
 {
-  if (look) { g_stick = ""; g_seen = 0; pl_list("\\", on_stick, 0); if (!g_seen) g_held = 0; }
+  if (look) g_looked = pl_ticks();
   pl_lock();
-  sb_fmt(b, "{\"state\":\"%s\",\"busy\":%s,\"stick\":\"%s\",\"at\":%u,\"repo\":", STATE[g_state], g_busy ? "true" : "false", look ? g_stick : "", g_at);
+  sb_fmt(b, "{\"state\":\"%s\",\"busy\":%s,\"sign\":%u,\"code\":\"%s\",\"why\":\"%s\",\"app\":\"" GITHUB_APP "\",\"at\":%u,\"repo\":", STATE[g_state], g_busy ? "true" : "false", (u32)g_sign, g_code, g_why, g_at);
   sb_json(b, g_repo);
   sb_fmt(b, ",\"empty\":%s,\"found\":{\"ok\":%s,\"records\":%u,\"km\":%u,\"day\":%u}}", book_empty() ? "true" : "false", g_f_ok ? "true" : "false", g_f_records, g_f_km, g_f_day);
   pl_unlock();
@@ -341,11 +464,16 @@ const char *cloud_do(const char *what)
     pl_lock(); g_on = st_eq(what, "on"); if (g_state != FOUND || !g_on) rest(); keep(); changed(); pl_unlock();
   }
   else if (st_eq(what, "now")) g_again = 1;
+  else if (st_eq(what, "signin")) {
+    if (!g_server && !GITHUB_CLIENT[0]) return "Signing in is not set up.";
+    pl_lock(); sign_to(ASKING); g_why = ""; g_looked = pl_ticks(); pl_unlock();
+  }
+  else if (st_eq(what, "cancel")) { pl_lock(); sign_to(NONE); g_why = ""; pl_unlock(); }
   else if (st_eq(what, "forget")) {
     pl_lock();
     path_of(p, "cloud.json.tmp"); pl_delete(p); if (pl_exists(p)) e = "The key cannot be removed.";
     path_of(p, "cloud.json"); pl_delete(p); if (pl_exists(p)) e = "The key cannot be removed.";
-    if (!e) { memset(g_key, 0, sizeof g_key); g_repo[0] = g_sha[0] = g_tried[0] = 0; g_at = 0; g_held = 1; rest(); changed(); }
+    if (!e) { memset(g_key, 0, sizeof g_key); memset(g_refresh, 0, sizeof g_refresh); g_until = 0; g_repo[0] = g_sha[0] = g_tried[0] = 0; g_at = 0; rest(); changed(); sign_to(NONE); g_why = ""; }
     pl_unlock();
     if (e) return e;
     path_of(p, "book.json.cloud"); pl_delete(p);
@@ -377,6 +505,7 @@ void cloud_start(const char *test_server)
   if (r && js_num(r, "v", 0) == 1) {
     st_copy(g_key, sizeof g_key, js_str(r, "key", "")); st_copy(g_repo, sizeof g_repo, js_str(r, "repo", ""));
     st_copy(g_sha, sizeof g_sha, js_str(r, "sha", "")); st_copy(g_tried, sizeof g_tried, js_str(r, "tried", ""));
+    st_copy(g_refresh, sizeof g_refresh, js_str(r, "refresh", "")); g_until = js_num(r, "until", 0);
     g_on = js_num(r, "on", 1) == 1; g_at = js_num(r, "at", 0);
   }
   js_free(&a); pl_free(t);

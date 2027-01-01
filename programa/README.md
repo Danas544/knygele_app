@@ -1,6 +1,6 @@
 # Knygelė: automobilio knygelė Volvo Sensus ekrane
 
-Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.2), su Volvo nesusijusi. Internetą naudoja tik įrašų kopijai ir tik įdėjus savo raktą, automobilio signalų neskaito ir nesiunčia.
+Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.2), su Volvo nesusijusi. Internetą naudoja tik įrašų kopijai ir tik prisijungus prie savo GitHub, automobilio signalų neskaito ir nesiunčia.
 
 **Automobilyje dar nebandyta.** Bandyta kompiuteryje ir ARM emuliatoriuje.
 
@@ -13,7 +13,7 @@ Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada kei
 - Kitiems darbams intervalo programa nespėja: jį nurodo savininkas pagal serviso knygelę.
 - Ji nieko neprimena, kol neatidaryta.
 
-Įrašai laikomi automobilyje: `data/book.json`, šalia – ankstesnė kopija `book.json.bak`. Pašalinus programą, jie gali dingti, todėl yra kopija savininko privačioje GitHub saugykloje (`core/cloud.c`): raktas ateina iš USB, laikomas `data/cloud.json`, į žurnalą nerašomas. Svetima ar nežinoma knygelė saugykloje be klausimo neperrašoma.
+Įrašai laikomi automobilyje: `data/book.json`, šalia – ankstesnė kopija `book.json.bak`. Pašalinus programą, jie gali dingti, todėl yra kopija savininko privačioje GitHub saugykloje (`core/cloud.c`): prisijungiama kodu telefone (GitHub „device flow“, `core/github.h`), leidimas laikomas `data/cloud.json`, į žurnalą nerašomas. Svetima ar nežinoma knygelė saugykloje be klausimo neperrašoma.
 
 ## Kompiuteryje
 
