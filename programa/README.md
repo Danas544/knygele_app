@@ -1,6 +1,6 @@
 # Knygelė: automobilio knygelė Volvo Sensus ekrane
 
-Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.2), su Volvo nesusijusi. Internetą naudoja tik įrašų kopijai ir tik prisijungus prie savo GitHub, automobilio signalų neskaito ir nesiunčia.
+Kada keisti tepalus, iki kada galioja techninė apžiūra ir draudimas, kada keistos padangos ir kiek visa tai kainavo. Neoficiali programa Volvo Sensus blokams (IHU 3.0, 3.1 ir 3.2; su 3.0 ir 3.1 automobilyje nebandyta), su Volvo nesusijusi. Internetą naudoja tik įrašų kopijai ir tik prisijungus prie savo GitHub, automobilio signalų neskaito ir nesiunčia.
 
 Viename automobilyje (XC60 T8, IHU 3.2) veikė 0.4.0. Naujesnė bandyta tik kompiuteryje ir ARM emuliatoriuje.
 
